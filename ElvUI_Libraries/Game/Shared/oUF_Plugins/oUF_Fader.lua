@@ -18,6 +18,7 @@ local UnitExists = UnitExists
 local UnitHasVehicleUI = UnitHasVehicleUI
 local UnitHealth = UnitHealth
 local UnitHealthMax = UnitHealthMax
+local UnitHealthPercent = UnitHealthPercent
 local UnitPower = UnitPower
 local UnitPowerMax = UnitPowerMax
 local UnitPowerType = UnitPowerType
@@ -113,8 +114,6 @@ local function Update(self, event, unit)
 		_, powerType = UnitPowerType(unit)
 	end
 
-	local currentHealth = UnitHealth(unit)
-	local maxHealth = UnitHealthMax(unit)
 	local currentPower = UnitPower(unit)
 	local maxPower = UnitPowerMax(unit)
 
@@ -124,13 +123,19 @@ local function Update(self, event, unit)
 		(element.PlayerTarget and UnitExists('target')) or
 		(element.UnitTarget and UnitExists(unit..'target')) or
 		(element.Focus and not oUF.isClassic and UnitExists('focus')) or
-		(element.Health and oUF:NotSecretValue(currentHealth) and (currentHealth < maxHealth)) or
 		(element.Power and (PowerTypesFull[powerType] and oUF:NotSecretValue(currentPower) and (currentPower < maxPower))) or
 		(element.Vehicle and (oUF.isRetail or oUF.isWrath or oUF.isMists) and UnitHasVehicleUI(unit)) or
 		(element.DynamicFlight and oUF.isRetail and not isGliding) or
 		(element.Hover and GetMouseFocus() == (self.__faderobject or self))
 	then
 		ToggleAlpha(self, element, element.MaxAlpha)
+	elseif element.Health and element.HealthCurve then
+		-- 12.0: health is a secret value; use the curve to map health% to alpha
+		-- without ever comparing it. SetAlpha accepts secret values by design.
+		-- Call SetAlpha directly rather than through ToggleAlpha to avoid
+		-- GetAlpha() arithmetic in the Smooth path operating on a secret value.
+		element:ClearTimers()
+		self:SetAlpha(select(4, UnitHealthPercent(unit, true, element.HealthCurve):GetRGBA()))
 	elseif element.Delay then
 		if element.DelayAlpha then
 			ToggleAlpha(self, element, element.DelayAlpha)
@@ -262,6 +267,17 @@ local options = {
 	},
 	Health = {
 		enable = function(self)
+			-- 12.0: health values are secret; build a step curve so the engine
+			-- maps health% to alpha internally without exposing the value.
+			-- full health (1.0) → alpha 0 (hidden), any missing → alpha 1 (visible).
+			if C_CurveUtil then
+				local curve = C_CurveUtil.CreateColorCurve()
+				curve:SetType(Enum.LuaCurveType.Step)
+				curve:AddPoint(0, CreateColor(1, 1, 1, 1))
+				curve:AddPoint(1, CreateColor(1, 1, 1, 0))
+				self.Fader.HealthCurve = curve
+			end
+
 			if oUF.isClassic then
 				self:RegisterEvent('UNIT_HEALTH_FREQUENT', Update)
 			end

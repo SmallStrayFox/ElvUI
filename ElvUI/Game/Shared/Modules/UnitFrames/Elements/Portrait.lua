@@ -10,9 +10,16 @@ local UnitClass = UnitClass
 local classIcon = [[Interface\WorldStateFrame\Icons-Classes]]
 
 function UF:ModelAlphaFix(value)
+	-- 12.0: SetAlpha accepts secret values, but arithmetic on them fails.
+	-- Two failure modes: value is secret (a curve alpha was set on the frame),
+	-- or portrait:GetAlpha() is secret (the alpha aspect propagated to child
+	-- frames after a secret SetAlpha). Guard both operands before multiplying.
+	if issecretvalue and issecretvalue(value) then return end
 	local portrait = self.Portrait3D
 	if portrait then
-		local alpha = value * portrait:GetAlpha()
+		local portraitAlpha = portrait:GetAlpha()
+		if issecretvalue and issecretvalue(portraitAlpha) then return end
+		local alpha = value * portraitAlpha
 		portrait:SetModelAlpha(alpha)
 		portrait.backdrop:SetAlpha(alpha)
 	end
