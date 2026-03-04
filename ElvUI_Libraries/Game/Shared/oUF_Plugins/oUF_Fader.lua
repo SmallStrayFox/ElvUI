@@ -18,6 +18,7 @@ local UnitExists = UnitExists
 local UnitHasVehicleUI = UnitHasVehicleUI
 local UnitHealth = UnitHealth
 local UnitHealthMax = UnitHealthMax
+local UnitHealthPercent = UnitHealthPercent
 local UnitPower = UnitPower
 local UnitPowerMax = UnitPowerMax
 local UnitPowerType = UnitPowerType
@@ -119,8 +120,6 @@ local function Update(frame, event, unit)
 		_, powerType = UnitPowerType(unit)
 	end
 
-	local currentHealth = UnitHealth(unit)
-	local maxHealth = UnitHealthMax(unit)
 	local currentPower = UnitPower(unit)
 	local maxPower = UnitPowerMax(unit)
 
@@ -130,7 +129,6 @@ local function Update(frame, event, unit)
 		(element.PlayerTarget and UnitExists('target')) or
 		(element.UnitTarget and UnitExists(unit..'target')) or
 		(element.Focus and not oUF.isClassic and UnitExists('focus')) or
-		(element.Health and oUF:NotSecretValue(currentHealth) and (currentHealth < maxHealth)) or
 		(element.Power and (PowerTypesFull[powerType] and oUF:NotSecretValue(currentPower) and (currentPower < maxPower))) or
 		(element.Vehicle and (oUF.isRetail or oUF.isWrath or oUF.isMists) and UnitHasVehicleUI(unit)) or
 		(element.DynamicFlight and oUF.isRetail and not isGliding) or

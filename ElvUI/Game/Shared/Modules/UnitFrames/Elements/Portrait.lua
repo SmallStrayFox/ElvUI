@@ -10,6 +10,7 @@ local UnitClass = UnitClass
 local classIcon = [[Interface\WorldStateFrame\Icons-Classes]]
 
 function UF:ModelAlphaFix(value)
+	if issecretvalue and issecretvalue(value) then return end
 	local portrait = self.Portrait3D
 	if not portrait then return end
 
