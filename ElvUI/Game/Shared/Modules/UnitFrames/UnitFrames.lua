@@ -13,19 +13,20 @@ local huge, strfind, gsub, format, strjoin, strmatch = math.huge, strfind, gsub,
 local pcall, min, next, pairs, ipairs, tinsert, strsub = pcall, min, next, pairs, ipairs, tinsert, strsub
 
 local CreateColor = CreateColor
-local GameTooltip = GameTooltip
 local CreateFrame = CreateFrame
+local GameTooltip = GameTooltip
+local GetInstanceInfo = GetInstanceInfo
+local GetInventoryItemLink = GetInventoryItemLink
+local GetInventorySlotInfo = GetInventorySlotInfo
+local IsInInstance = IsInInstance
 local PlaySound = PlaySound
+local RegisterStateDriver = RegisterStateDriver
 local UIParent = UIParent
 local UnitExists = UnitExists
 local UnitGUID = UnitGUID
 local UnitIsEnemy = UnitIsEnemy
 local UnitIsFriend = UnitIsFriend
-local GetInstanceInfo = GetInstanceInfo
-local GetInventorySlotInfo = GetInventorySlotInfo
-local GetInventoryItemLink = GetInventoryItemLink
 local UnregisterStateDriver = UnregisterStateDriver
-local RegisterStateDriver = RegisterStateDriver
 
 local CastingBarFrame_OnLoad = CastingBarFrame_OnLoad
 local CastingBarFrame_SetUnit = CastingBarFrame_SetUnit
@@ -70,6 +71,7 @@ UF.badHeaderPoints = {
 UF.headerFunctions = {}
 UF.classMaxResourceBar = { -- also used by Nameplates
 	DEATHKNIGHT = 6,
+	DEMONHUNTER = 6,
 	SHAMAN = E.Retail and 10 or nil,
 	PALADIN = 5,
 	WARLOCK = 5,
@@ -78,7 +80,8 @@ UF.classMaxResourceBar = { -- also used by Nameplates
 	MAGE = 4,
 	ROGUE = 7,
 	DRUID = 5,
-	PRIEST = 3
+	PRIEST = 3,
+	HUNTER = 3
 }
 
 function UF:GetAuraSortTime(which, a, b)
@@ -268,14 +271,33 @@ function UF:ResetAuraPriority()
 	for unitName, content in pairs(E.db.unitframe.units) do
 		local default = P.unitframe.units[unitName]
 		if default then
-			if content.buffs then
-				content.buffs.priority = default.buffs.priority
+			local buffs = content.buffs
+			if buffs and buffs.filters then
+				buffs.filters.priority = default.buffs.filters.priority
 			end
-			if content.debuffs then
-				content.debuffs.priority = default.debuffs.priority
+
+			local debuffs = content.debuffs
+			if debuffs and debuffs.filters then
+				debuffs.filters.priority = default.debuffs.filters.priority
 			end
-			if content.aurabar then
-				content.aurabar.priority = default.aurabar.priority
+
+			local aurabar = content.aurabar
+			if aurabar then
+				aurabar.priority = default.aurabar.priority
+			end
+
+			for key in next, E.AuraDefaults do
+				if buffs then
+					buffs[key] = default.buffs[key]
+				end
+
+				if debuffs then
+					debuffs[key] = default.debuffs[key]
+				end
+
+				if aurabar then
+					aurabar[key] = default.aurabar[key]
+				end
 			end
 		end
 	end
@@ -454,7 +476,7 @@ function UF:GetAuraAnchorFrame(frame, attachTo)
 	elseif attachTo == 'POWER' and frame.Power then
 		return frame.Power
 	elseif attachTo == 'TRINKET' and (frame.Trinket or frame.PVPSpecIcon) then
-		local _, instanceType = GetInstanceInfo()
+		local _, instanceType = IsInInstance()
 		return (instanceType == 'arena' and frame.Trinket) or frame.PVPSpecIcon
 	else
 		return frame
@@ -541,9 +563,11 @@ function UF:UpdateColors()
 	if not ElvUF.colors.ClassBars.MAGE then ElvUF.colors.ClassBars.MAGE = {} end
 	ElvUF.colors.ClassBars.MAGE.FROST_ICICLES = E:SetColorTable(ElvUF.colors.ClassBars.MAGE.FROST_ICICLES, db.classResources.MAGE.FROST_ICICLES)
 	ElvUF.colors.ClassBars.MAGE.ARCANE_CHARGES = E:SetColorTable(ElvUF.colors.ClassBars.MAGE.ARCANE_CHARGES, db.classResources.MAGE.ARCANE_CHARGES)
+	ElvUF.colors.ClassBars.MAGE.FIRE_BLAST = E:SetColorTable(ElvUF.colors.ClassBars.MAGE.FIRE_BLAST, db.classResources.MAGE.FIRE_BLAST)
 
 	if not ElvUF.colors.ClassBars.DEMONHUNTER then ElvUF.colors.ClassBars.DEMONHUNTER = {} end
 	ElvUF.colors.ClassBars.DEMONHUNTER.SOUL_FRAGMENTS = E:SetColorTable(ElvUF.colors.ClassBars.DEMONHUNTER.SOUL_FRAGMENTS, db.classResources.DEMONHUNTER.SOUL_FRAGMENTS)
+	ElvUF.colors.ClassBars.DEMONHUNTER.SOUL_CLEAVE = E:SetColorTable(ElvUF.colors.ClassBars.DEMONHUNTER.SOUL_CLEAVE, db.classResources.DEMONHUNTER.SOUL_CLEAVE)
 
 	if not ElvUF.colors.ClassBars.WARLOCK then ElvUF.colors.ClassBars.WARLOCK = {} end
 	ElvUF.colors.ClassBars.WARLOCK.SOUL_SHARDS = E:SetColorTable(ElvUF.colors.ClassBars.WARLOCK.SOUL_SHARDS, db.classResources.WARLOCK.SOUL_SHARDS)
@@ -592,6 +616,7 @@ function UF:UpdateColors()
 	ElvUF.colors.DebuffHighlight.Curse = E:SetColorTable(ElvUF.colors.DebuffHighlight.Curse, db.debuffHighlight.Curse)
 	ElvUF.colors.DebuffHighlight.Disease = E:SetColorTable(ElvUF.colors.DebuffHighlight.Disease, db.debuffHighlight.Disease)
 	ElvUF.colors.DebuffHighlight.Poison = E:SetColorTable(ElvUF.colors.DebuffHighlight.Poison, db.debuffHighlight.Poison)
+	ElvUF.colors.DebuffHighlight.Bleed = E:SetColorTable(ElvUF.colors.DebuffHighlight.Bleed, db.debuffHighlight.Bleed)
 end
 
 function UF:Update_StatusBars(statusbars)
@@ -630,22 +655,28 @@ function UF:Update_FontStrings()
 end
 
 function UF:Construct_PrivateAuras(frame)
-	return CreateFrame('Frame', frame.frameName..'PrivateAuras', frame.RaisedElementParent)
+	local element = CreateFrame('Frame', frame.frameName..'PrivateAuras', frame.RaisedElementParent)
+	element.owner = frame
+
+	return element
 end
 
 function UF:Configure_PrivateAuras(frame)
-	if not E.Retail then return end -- dont exist on classic
+	local element = E.Retail and frame.PrivateAuras
+	if not element then return end
 
-	PA:RemoveAuras(frame.PrivateAuras)
+	PA:RemoveAuras(element)
 
 	local db = frame.db and frame.db.privateAuras
-	if db and db.enable then
-		frame.PrivateAuras:SetFrameLevel(frame.RaisedElementParent.PrivateAurasLevel)
-		frame.PrivateAuras:ClearAllPoints()
-		frame.PrivateAuras:Point(E.InversePoints[db.parent.point], frame, db.parent.point, db.parent.offsetX, db.parent.offsetY)
-		frame.PrivateAuras:Size(db.icon.size)
+	element.db = db or nil
 
-		PA:SetupPrivateAuras(db, frame.PrivateAuras, frame.unit)
+	if db and db.enable then
+		element:SetFrameLevel(frame.RaisedElementParent.PrivateAurasLevel)
+		element:ClearAllPoints()
+		element:Point(E.InversePoints[db.parent.point], frame, db.parent.point, db.parent.offsetX, db.parent.offsetY)
+		element:Size(db.icon.size)
+
+		PA:SetupAuras(element)
 	end
 end
 
@@ -719,7 +750,13 @@ do -- IDs maintained in Difficulty Datatext
 			fader.configTimer = E:ScheduleTimer(fader.ForceUpdate, 0.25, fader, true)
 		elseif frame:IsElementEnabled('Fader') then
 			frame:DisableElement('Fader')
-			E:UIFrameFadeIn(frame, 1, frame:GetAlpha(), 1)
+
+			local alpha = frame:GetAlpha()
+			if E:NotSecretValue(alpha) then
+				E:UIFrameFadeIn(frame, 1, alpha, 1)
+			else
+				frame:SetAlpha(1)
+			end
 		end
 	end
 end
@@ -1100,7 +1137,7 @@ function UF:PLAYER_ENTERING_WORLD(_, initLogin, isReload)
 	UF:RegisterRaidDebuffIndicator()
 	UF:UpdateRangeSpells()
 
-	local _, instanceType = GetInstanceInfo()
+	local _, instanceType = IsInInstance()
 	if instanceType == 'raid' then
 		if initLogin or isReload then
 			UF:ZONE_CHANGED_NEW_AREA()
@@ -1492,7 +1529,7 @@ function UF:RegisterRaidDebuffIndicator()
 	if ORD then
 		ORD:ResetDebuffData()
 
-		local _, instanceType = GetInstanceInfo()
+		local _, instanceType = IsInInstance()
 		if instanceType == 'party' or instanceType == 'raid' then
 			local instance = E.global.unitframe.raidDebuffIndicator.instanceFilter
 			local instanceSpells = ((E.global.unitframe.aurafilters[instance] and E.global.unitframe.aurafilters[instance].spells) or E.global.unitframe.aurafilters.RaidDebuffs.spells)
@@ -1585,6 +1622,7 @@ do
 	local SetFrameUp = {}
 	local SetFrameUnit = {}
 	local SetFrameHidden = {}
+	local NameplateHooked = {}
 	local DisabledElements = {}
 	local AllowedFuncs = {
 		[_G.DefaultCompactUnitFrameSetup] = true
@@ -1629,6 +1667,20 @@ do
 		frame:UnregisterAllEvents()
 
 		if isNamePlate then
+			local aurasFrame = E.Retail and frame.AurasFrame
+			if aurasFrame then
+				if NP.db.useBlizzardAuras then
+					frame:RegisterUnitEvent('UNIT_AURA', frame.unit)
+				end
+
+				if not NameplateHooked[frame] then
+					NameplateHooked[frame] = true
+
+					hooksecurefunc(aurasFrame, 'RefreshList', NP.BlizzardPlate_RefreshList)
+					hooksecurefunc(aurasFrame, 'RefreshAuras', NP.BlizzardPlate_RefreshAuras)
+				end
+			end
+
 			pcall(frame.SetAlpha, frame, 0)
 		else
 			pcall(frame.Hide, frame)
@@ -1802,10 +1854,10 @@ do
 					if not E.Retail then
 						-- For the damn vehicle support:
 						frame:RegisterEvent('PLAYER_ENTERING_WORLD')
-						frame:RegisterEvent('UNIT_ENTERING_VEHICLE')
-						frame:RegisterEvent('UNIT_ENTERED_VEHICLE')
-						frame:RegisterEvent('UNIT_EXITING_VEHICLE')
-						frame:RegisterEvent('UNIT_EXITED_VEHICLE')
+						frame:RegisterUnitEvent('UNIT_ENTERING_VEHICLE', unit)
+						frame:RegisterUnitEvent('UNIT_ENTERED_VEHICLE', unit)
+						frame:RegisterUnitEvent('UNIT_EXITING_VEHICLE', unit)
+						frame:RegisterUnitEvent('UNIT_EXITED_VEHICLE', unit)
 
 						-- User placed frames don't animate
 						frame:SetMovable(true)
@@ -1814,7 +1866,7 @@ do
 					end
 				end
 
-				if E.Retail or E.TBC then
+				if E.hasEditMode then
 					if disable.castbar then
 						HideFrame(_G.PlayerCastingBarFrame)
 						HideFrame(_G.PetCastingBarFrame)
@@ -1951,21 +2003,7 @@ function UF:ToggleForceShowGroupFrames(group, numGroup)
 end
 
 local Blacklist = {
-	player = {
-		enable = true,
-		aurabars = true,
-		fader = true,
-		buffs = {
-			priority = true,
-			minDuration = true,
-			maxDuration = true,
-		},
-		debuffs = {
-			priority = true,
-			minDuration = true,
-			maxDuration = true,
-		},
-	},
+	player = { enable = true, fader = true, aurabars = true },
 	arena = { enable = true, fader = true },
 	assist = { enable = true, fader = true },
 	boss = { enable = true, fader = true },
@@ -2245,7 +2283,7 @@ function UF:Initialize()
 	UF:RegisterEvent('SPELLS_CHANGED', 'UpdateRangeSpells')
 	UF:RegisterEvent('CHARACTER_POINTS_CHANGED', 'UpdateRangeSpells')
 
-	if E.TBC or E.Retail then
+	if E.hasEditMode then
 		UF:RegisterEvent('LEARNED_SPELL_IN_SKILL_LINE', 'UpdateRangeSpells')
 	else
 		UF:RegisterEvent('LEARNED_SPELL_IN_TAB', 'UpdateRangeSpells')

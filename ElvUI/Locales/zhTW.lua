@@ -2,6 +2,7 @@
 local E = unpack(ElvUI)
 local L = E.Libs.ACL:NewLocale('ElvUI', 'zhTW')
 
+L["Line Width:"] = true
 L[" |cff00ff00bound to |r"] = " |cff00ff00綁定到 |r"
 L["%s frame has a conflicting anchor point. Forcing the Buffs to be attached to the main unitframe."] = "%s 框架存在一個衝突錨點, 將強制將增益附加到主單位框架之上."
 L["%s is attempting to share the Global Profile with you. Would you like to accept the request?"] = "%s 試圖與你分享全局設定檔. 你是否接受?"
@@ -40,6 +41,7 @@ L["Auto Deposit"] = "自動存入"
 L["Auto Scale"] = "自動縮放"
 L["Avoidance Breakdown"] = "免傷統計"
 L["Azerite Bar"] = "神兵條"
+L["Backpack"] = "背包"
 L["Bag Bar"] = "背包條"
 L["Bags"] = "背包"
 L["Bags (Grow Down)"] = "背包 (向下增長)"

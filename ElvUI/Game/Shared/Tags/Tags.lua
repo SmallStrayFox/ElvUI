@@ -1,5 +1,4 @@
 local E, L, V, P, G = unpack(ElvUI)
-local NP = E:GetModule('NamePlates')
 local ElvUF = E.oUF
 
 local Translit = E.Libs.Translit
@@ -14,7 +13,6 @@ local utf8sub, utf8len = string.utf8sub, string.utf8len
 local GetCreatureDifficultyColor = GetCreatureDifficultyColor
 local GetCurrentTitle = GetCurrentTitle
 local GetGuildInfo = GetGuildInfo
-local GetInstanceInfo = GetInstanceInfo
 local GetNumGroupMembers = GetNumGroupMembers
 local GetPetLoyalty = GetPetLoyalty
 local GetPVPRankInfo = GetPVPRankInfo
@@ -23,9 +21,11 @@ local GetRaidRosterInfo = GetRaidRosterInfo
 local GetRelativeDifficultyColor = GetRelativeDifficultyColor
 local GetTime = GetTime
 local GetTitleName = GetTitleName
+local GetUnitPowerBarTextureInfo = GetUnitPowerBarTextureInfo
 local GetUnitSpeed = GetUnitSpeed
 local HasPetUI = HasPetUI
 local IsInGroup = IsInGroup
+local IsInInstance = IsInInstance
 local IsInRaid = IsInRaid
 local QuestDifficultyColors = QuestDifficultyColors
 local UnitBattlePetLevel = UnitBattlePetLevel
@@ -45,7 +45,6 @@ local UnitIsFeignDeath = UnitIsFeignDeath
 local UnitIsPlayer = UnitIsPlayer
 local UnitIsPVP = UnitIsPVP
 local UnitIsPVPFreeForAll = UnitIsPVPFreeForAll
-local UnitIsUnit = UnitIsUnit
 local UnitIsWildBattlePet = UnitIsWildBattlePet
 local UnitPowerMax = UnitPowerMax
 local UnitPowerType = UnitPowerType
@@ -53,7 +52,6 @@ local UnitPVPName = UnitPVPName
 local UnitPVPRank = UnitPVPRank
 local UnitReaction = UnitReaction
 local UnitThreatPercentageOfLead = UnitThreatPercentageOfLead
-local GetUnitPowerBarTextureInfo = GetUnitPowerBarTextureInfo
 
 local C_PetJournal_GetPetTeamAverageLevel = C_PetJournal and C_PetJournal.GetPetTeamAverageLevel
 
@@ -250,13 +248,6 @@ if not E.Retail then
 		return targetName
 	end)
 
-	E:AddTag('target:translit', 'UNIT_TARGET', function(unit)
-		local targetName = UnitName(unit..'target')
-		if targetName then
-			return Translit:Transliterate(targetName, translitMark)
-		end
-	end)
-
 	E:AddTag('health:max', 'UNIT_MAXHEALTH', function(unit)
 		local max = UnitHealthMax(unit)
 		return E:GetFormattedText('CURRENT', max, max)
@@ -410,22 +401,28 @@ if not E.Retail then
 	end)
 
 	E:AddTag('threat:lead', 'UNIT_THREAT_LIST_UPDATE UNIT_THREAT_SITUATION_UPDATE GROUP_ROSTER_UPDATE', function(unit)
+		if not (IsInGroup() or UnitExists('pet')) then return end
+
 		local percent = UnitThreatPercentageOfLead('player', unit)
-		if percent and percent > 0 and (IsInGroup() or UnitExists('pet')) then
+		if E:NotSecretValue(percent) and (percent and percent > 0) then
 			return format('%.0f%%', percent)
 		end
 	end)
 
 	E:AddTag('threat:percent', 'UNIT_THREAT_LIST_UPDATE UNIT_THREAT_SITUATION_UPDATE GROUP_ROSTER_UPDATE', function(unit)
+		if not (IsInGroup() or UnitExists('pet')) then return end
+
 		local _, _, percent = UnitDetailedThreatSituation('player', unit)
-		if percent and percent > 0 and (IsInGroup() or UnitExists('pet')) then
+		if E:NotSecretValue(percent) and (percent and percent > 0) then
 			return format('%.0f%%', percent)
 		end
 	end)
 
 	E:AddTag('threat:current', 'UNIT_THREAT_LIST_UPDATE UNIT_THREAT_SITUATION_UPDATE GROUP_ROSTER_UPDATE', function(unit)
+		if not (IsInGroup() or UnitExists('pet')) then return end
+
 		local _, _, percent, _, threatvalue = UnitDetailedThreatSituation('player', unit)
-		if percent and percent > 0 and (IsInGroup() or UnitExists('pet')) then
+		if E:NotSecretValue(percent) and (percent and percent > 0) then
 			return E:ShortValue(threatvalue)
 		end
 	end)
@@ -464,21 +461,6 @@ if not E.Retail then
 		local heal = UnitGetIncomingHeals(unit) or 0
 		if heal ~= 0 then
 			return E:ShortValue(heal)
-		end
-	end)
-
-	E:AddTag('group:raid', 'GROUP_ROSTER_UPDATE', function(unit)
-		if IsInRaid() then
-			local name, realm = UnitName(unit)
-			if name then
-				local nameRealm = (realm and realm ~= '' and format('%s-%s', name, realm)) or name
-				for i = 1, GetNumGroupMembers() do
-					local raidName, _, group = GetRaidRosterInfo(i)
-					if raidName == nameRealm then
-						return group
-					end
-				end
-			end
 		end
 	end)
 
@@ -615,7 +597,7 @@ if not E.Retail then
 		if not UnitIsPlayer(unit) then return end
 
 		-- handle player
-		if UnitIsUnit(unit, 'player') then
+		if E:UnitIsUnit(unit, 'player') then
 			return E.myspecName
 		end
 
@@ -703,16 +685,6 @@ for textFormat, length in pairs({ veryshort = 5, short = 10, medium = 15, long =
 		return name
 	end)
 
-	E:AddTag(format('name:%s:translit', textFormat), 'UNIT_NAME_UPDATE INSTANCE_ENCOUNTER_ENGAGE_UNIT', function(unit)
-		local unitName = UnitName(unit)
-		local name = E:NotSecretValue(unitName) and Translit:Transliterate(unitName, translitMark)
-		if name then
-			return E:ShortenString(name, length)
-		end
-
-		return name
-	end)
-
 	E:AddTag(format('target:abbrev:%s', textFormat), 'UNIT_TARGET', function(unit)
 		local targetName = UnitName(unit..'target')
 		if E:NotSecretValue(targetName) and targetName and strfind(targetName, '%s') then
@@ -735,13 +707,21 @@ for textFormat, length in pairs({ veryshort = 5, short = 10, medium = 15, long =
 		return targetName
 	end)
 
+	E:AddTag(format('name:%s:translit', textFormat), 'UNIT_NAME_UPDATE INSTANCE_ENCOUNTER_ENGAGE_UNIT', function(unit)
+		local unitName = UnitName(unit)
+		local translitName = E:NotSecretValue(unitName) and Translit:Transliterate(unitName, translitMark)
+		if translitName and translitName ~= '' then
+			return E:ShortenString(translitName, length)
+		end
+
+		return unitName
+	end)
+
 	E:AddTag(format('target:%s:translit', textFormat), 'UNIT_TARGET', function(unit)
 		local targetName = UnitName(unit..'target')
-		if E:NotSecretValue(targetName) and targetName then
-			local translitName = Translit:Transliterate(targetName, translitMark)
-			if translitName then
-				return E:ShortenString(translitName, length)
-			end
+		local translitName = E:NotSecretValue(targetName) and Translit:Transliterate(targetName, translitMark)
+		if translitName and translitName ~= '' then
+			return E:ShortenString(translitName, length)
 		end
 
 		return targetName
@@ -759,9 +739,12 @@ E:AddTag('reactioncolor', 'UNIT_NAME_UPDATE UNIT_FACTION', function(unit)
 end)
 
 E:AddTag('threatcolor', 'UNIT_THREAT_LIST_UPDATE UNIT_THREAT_SITUATION_UPDATE GROUP_ROSTER_UPDATE', function(unit)
+	if not (IsInGroup() or UnitExists('pet')) then return end
+
 	local _, status = UnitDetailedThreatSituation('player', unit)
-	if status and (IsInGroup() or UnitExists('pet')) then
-		return Hex(E:GetThreatStatusColor(status, true))
+	if E:NotSecretValue(status) and status then
+		local r, g, b = E:GetThreatStatusColor(status, true)
+		return r and Hex(r, g, b) or HEX_FALLBACK
 	end
 end)
 
@@ -771,7 +754,7 @@ E:AddTag('manacolor', 'UNIT_POWER_FREQUENT UNIT_DISPLAYPOWER', function()
 end)
 
 E:AddTag('selectioncolor', 'UNIT_NAME_UPDATE UNIT_FACTION INSTANCE_ENCOUNTER_ENGAGE_UNIT', function(unit)
-	local selection = NP:UnitSelectionType(unit)
+	local selection = E:UnitSelectionType(unit)
 	local cs = ElvUF.colors.selection[selection]
 	return cs and Hex(cs) or HEX_FALLBACK
 end)
@@ -830,34 +813,78 @@ end)
 
 E:AddTag('realm', 'UNIT_NAME_UPDATE', function(unit)
 	local _, realm = UnitName(unit)
-	if realm and realm ~= '' then
-		return realm
-	end
+	return realm
 end)
 
 E:AddTag('realm:dash', 'UNIT_NAME_UPDATE', function(unit)
 	local _, realm = UnitName(unit)
-	if realm and (realm ~= '' and realm ~= E.myrealm) then
-		return format('-%s', realm)
-	elseif realm ~= '' then
+	if E:IsSecretValue(realm) then
 		return realm
+	elseif not realm or realm == '' then
+		return
 	end
+
+	return (realm ~= E.myrealm) and format('-%s', realm) or realm
 end)
 
 E:AddTag('realm:translit', 'UNIT_NAME_UPDATE', function(unit)
-	local _, realm = Translit:Transliterate(UnitName(unit), translitMark)
-	if realm and realm ~= '' then
+	local _, realm = UnitName(unit)
+	if E:IsSecretValue(realm) then
 		return realm
+	elseif not realm or realm == '' then
+		return
 	end
+
+	local translitRealm = Translit:Transliterate(realm, translitMark)
+	if translitRealm and translitRealm ~= '' then
+		return translitRealm
+	end
+
+	return realm
 end)
 
 E:AddTag('realm:dash:translit', 'UNIT_NAME_UPDATE', function(unit)
-	local _, realm = Translit:Transliterate(UnitName(unit), translitMark)
-
-	if realm and (realm ~= '' and realm ~= E.myrealm) then
+	local _, realm = UnitName(unit)
+	if E:IsSecretValue(realm) then
 		return format('-%s', realm)
-	elseif realm ~= '' then
-		return realm
+	elseif not realm or realm == '' then
+		return
+	end
+
+	local translitRealm = Translit:Transliterate(realm, translitMark)
+	if translitRealm and translitRealm ~= '' then
+		return (realm ~= E.myrealm) and format('-%s', translitRealm) or translitRealm
+	end
+
+	return realm
+end)
+
+E:AddTag('target:translit', 'UNIT_TARGET', function(unit)
+	local targetName = UnitName(unit..'target')
+	if E:IsSecretValue(targetName) then
+		return targetName
+	end
+
+	local translitName = Translit:Transliterate(targetName, translitMark)
+	if translitName and translitName ~= '' then
+		return translitName
+	end
+
+	return targetName
+end)
+
+E:AddTag('group:raid', 'GROUP_ROSTER_UPDATE', function(unit)
+	if not IsInRaid() then return end
+
+	local name, realm = UnitName(unit)
+	if E:IsSecretValue(realm) or not name then return end
+
+	local nameRealm = (realm and realm ~= '' and format('%s-%s', name, realm)) or name
+	for i = 1, GetNumGroupMembers() do
+		local raidName, _, group = GetRaidRosterInfo(i)
+		if raidName == nameRealm then
+			return group
+		end
 	end
 end)
 
@@ -876,7 +903,7 @@ E:AddTag('pvptimer', 1, function(unit)
 end)
 
 E:AddTag('distance', 0.1, function(unit)
-	if UnitIsConnected(unit) and not UnitIsUnit(unit, 'player') then
+	if UnitIsConnected(unit) and E:UnitNotUnit(unit, 'player') then
 		local distance = E:GetDistance('player', unit)
 		if distance then
 			return format('%.1f', distance)
@@ -910,16 +937,22 @@ E:AddTag('guild:translit', 'UNIT_NAME_UPDATE PLAYER_GUILD_UPDATE', function(unit
 	if not UnitIsPlayer(unit) then return end
 
 	local guildName = GetGuildInfo(unit)
-	if guildName then
-		return Translit:Transliterate(guildName, translitMark)
+	local translitGuild = E:NotSecretValue(guildName) and Translit:Transliterate(guildName, translitMark)
+	if translitGuild and translitGuild ~= '' then
+		return translitGuild
 	end
+
+	return guildName
 end)
 
 E:AddTag('guild:brackets:translit', 'PLAYER_GUILD_UPDATE', function(unit)
 	local guildName = GetGuildInfo(unit)
-	if guildName then
-		return format('<%s>', Translit:Transliterate(guildName, translitMark))
+	local translitGuild = E:NotSecretValue(guildName) and Translit:Transliterate(guildName, translitMark)
+	if translitGuild and translitGuild ~= '' then
+		return format('<%s>', translitGuild)
 	end
+
+	return guildName
 end)
 
 E:AddTag('guild:rank', 'UNIT_NAME_UPDATE', function(unit)
@@ -932,10 +965,10 @@ E:AddTag('guild:rank', 'UNIT_NAME_UPDATE', function(unit)
 end)
 
 E:AddTag('arena:number', 'UNIT_NAME_UPDATE', function(unit)
-	local _, instanceType = GetInstanceInfo()
+	local _, instanceType = IsInInstance()
 	if instanceType == 'arena' then
 		for i = 1, 5 do
-			if UnitIsUnit(unit, 'arena'..i) then
+			if E:UnitIsUnit(unit, 'arena'..i) then
 				return i
 			end
 		end
@@ -1029,13 +1062,11 @@ for _, var in ipairs({4,8,10,15,20,25,30,35,40}) do
 		local inRange = 0
 
 		if UnitIsConnected(unit) then
-			for _, units in next, E.GroupUnitsByRole do
-				for _, unitToken in next, units do
-					if UnitIsConnected(unitToken) and not UnitIsUnit(unit, unitToken) then
-						local distance = E:GetDistance(unit, unitToken)
-						if distance and distance <= var then
-							inRange = inRange + 1
-						end
+			for unitToken in next, E.GroupRoles do
+				if UnitIsConnected(unitToken) and E:UnitNotUnit(unit, unitToken) then
+					local distance = E:GetDistance(unit, unitToken)
+					if distance and distance <= var then
+						inRange = inRange + 1
 					end
 				end
 			end
@@ -1176,7 +1207,7 @@ end
 
 E:AddTag('loyalty', 'UNIT_HAPPINESS PET_UI_UPDATE', function(unit)
 	local hasPetUI, isHunterPet = HasPetUI()
-	if hasPetUI and isHunterPet and UnitIsUnit('pet', unit) then
+	if hasPetUI and isHunterPet and E:UnitIsUnit('pet', unit) then
 		return (gsub(GetPetLoyalty(), '.-(%d).*', '%1'))
 	end
 end, not (E.Classic or E.TBC or E.Wrath))
@@ -1199,35 +1230,35 @@ if E.Classic or E.TBC or E.Wrath then
 
 	E:AddTag('happiness:full', 'UNIT_HAPPINESS PET_UI_UPDATE', function(unit)
 		local hasPetUI, isHunterPet = HasPetUI()
-		if hasPetUI and isHunterPet and UnitIsUnit('pet', unit) then
+		if hasPetUI and isHunterPet and E:UnitIsUnit('pet', unit) then
 			return _G['PET_HAPPINESS'..GetPetHappiness()]
 		end
 	end)
 
 	E:AddTag('happiness:icon', 'UNIT_HAPPINESS PET_UI_UPDATE', function(unit)
 		local hasPetUI, isHunterPet = HasPetUI()
-		if hasPetUI and isHunterPet and UnitIsUnit('pet', unit) then
+		if hasPetUI and isHunterPet and E:UnitIsUnit('pet', unit) then
 			return emotionsIcons[GetPetHappiness()]
 		end
 	end)
 
 	E:AddTag('happiness:discord', 'UNIT_HAPPINESS PET_UI_UPDATE', function(unit)
 		local hasPetUI, isHunterPet = HasPetUI()
-		if hasPetUI and isHunterPet and UnitIsUnit('pet', unit) then
+		if hasPetUI and isHunterPet and E:UnitIsUnit('pet', unit) then
 			return emotionsDiscord[GetPetHappiness()]
 		end
 	end)
 
 	E:AddTag('happiness:color', 'UNIT_HAPPINESS PET_UI_UPDATE', function(unit)
 		local hasPetUI, isHunterPet = HasPetUI()
-		if hasPetUI and isHunterPet and UnitIsUnit('pet', unit) then
+		if hasPetUI and isHunterPet and E:UnitIsUnit('pet', unit) then
 			return Hex(_COLORS.happiness[GetPetHappiness()])
 		end
 	end)
 
 	E:AddTag('diet', 'UNIT_HAPPINESS PET_UI_UPDATE', function(unit)
 		local hasPetUI, isHunterPet = HasPetUI()
-		if hasPetUI and isHunterPet and UnitIsUnit('pet', unit) then
+		if hasPetUI and isHunterPet and E:UnitIsUnit('pet', unit) then
 			return GetPetFoodTypes()
 		end
 	end)

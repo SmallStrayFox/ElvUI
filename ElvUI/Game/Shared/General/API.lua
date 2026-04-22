@@ -16,7 +16,6 @@ local CopyTable = CopyTable
 local CreateFrame = CreateFrame
 local GetBattlefieldArenaFaction = GetBattlefieldArenaFaction
 local GetGameTime = GetGameTime
-local GetInstanceInfo = GetInstanceInfo
 local GetNumGroupMembers = GetNumGroupMembers
 local GetNumSubgroupMembers = GetNumSubgroupMembers
 local GetPartyAssignment = GetPartyAssignment
@@ -26,6 +25,7 @@ local GetSpecializationInfoForSpecID = C_SpecializationInfo.GetSpecializationInf
 local HideUIPanel = HideUIPanel
 local InCombatLockdown = InCombatLockdown
 local IsInGroup = IsInGroup
+local IsInInstance = IsInInstance
 local IsInRaid = IsInRaid
 local IsLevelAtEffectiveMaxLevel = IsLevelAtEffectiveMaxLevel
 local IsRestrictedAccount = IsRestrictedAccount
@@ -35,21 +35,21 @@ local IsWargame = IsWargame
 local IsXPUserDisabled = IsXPUserDisabled
 local RequestBattlefieldScoreData = RequestBattlefieldScoreData
 local UIParent = UIParent
+local UnitExists = UnitExists
+local UnitIsVisible = UnitIsVisible
 local UIParentLoadAddOn = UIParentLoadAddOn
 local UnitClassBase = UnitClassBase
 local UnitClassification = UnitClassification
-local UnitExists = UnitExists
 local UnitFactionGroup = UnitFactionGroup
 local UnitGroupRolesAssigned = UnitGroupRolesAssigned
-local UnitGUID = UnitGUID
 local UnitHasVehicleUI = UnitHasVehicleUI
-local UnitIsMercenary = UnitIsMercenary
-local UnitIsPlayer = UnitIsPlayer
-local UnitIsVisible = UnitIsVisible
-local UnitSex = UnitSex
 local UnitIsAFK = UnitIsAFK
 local UnitIsDND = UnitIsDND
+local UnitIsMercenary = UnitIsMercenary
+local UnitIsPlayer = UnitIsPlayer
+local UnitSex = UnitSex
 local UnitThreatSituation = UnitThreatSituation
+local UnitSelectionType = UnitSelectionType
 
 local WorldFrame = WorldFrame
 local GetWatchedFactionInfo = GetWatchedFactionInfo
@@ -65,6 +65,7 @@ local GetAuraDataByIndex = C_UnitAuras.GetAuraDataByIndex
 local GetSpecialization = C_SpecializationInfo.GetSpecialization or GetSpecialization
 local GetSpecializationInfo = C_SpecializationInfo.GetSpecializationInfo or GetSpecializationInfo
 
+local GetCVarBool = C_CVar.GetCVarBool
 local IsAddOnLoaded = C_AddOns.IsAddOnLoaded
 local StoreEnabled = C_StorePublic.IsEnabled
 local GetClassInfo = C_CreatureInfo.GetClassInfo
@@ -205,10 +206,23 @@ E.SpecName = { -- english locale
 	[73]	= 'Protection',
 }
 
+do	-- credit: oUF/private.lua
+	local selectionTypes = {[0]=0,[1]=1,[2]=2,[3]=3,[4]=4,[5]=5,[6]=6,[7]=7,[8]=8,[9]=9,[13]=13}
+	-- 10 and 11 are unavailable to players, 12 is inconsistent due to bugs and its reliance on cvars
+
+	function E:UnitSelectionType(unit, considerHostile)
+		if considerHostile and UnitThreatSituation('player', unit) then
+			return 0
+		elseif E.Retail then
+			return selectionTypes[UnitSelectionType(unit, true)]
+		end
+	end
+end
+
 -- the secure header is different on retail because of evokers
 -- if both are registered on non-retail, it will fire on down and up
 function E:RegisterClicks(frame)
-	if E.Retail or E.TBC then
+	if E.hasEditMode then
 		frame:RegisterForClicks('AnyDown', 'AnyUp')
 	else
 		frame:RegisterForClicks('AnyUp')
@@ -630,7 +644,7 @@ do
 			if not float.Desaturate then
 				local desaturate = E:CreateCurve(LuaCurveTypeStep)
 				desaturate:AddPoint(0, 0)
-				desaturate:AddPoint(1.501, 1) -- > 1.5
+				desaturate:AddPoint(0.001, 1)
 
 				float.Desaturate = desaturate
 			end
@@ -641,9 +655,17 @@ end
 function E:UpdateAuraCurve(which, data)
 	if not data then return end
 
-	local colors = ElvUF.colors.dispel
+	local hl = which == 'highlight'
+	local colors = (hl and ElvUF.colors.DebuffHighlight) or ElvUF.colors.dispel
 	for key, index in next, DispelIndexes do
-		data:AddPoint(index, (which == 'debuffs' or key ~= 'None') and colors[key] or E.media.bordercolor)
+		if hl then
+			local color = colors[key]
+			if color then
+				data:AddPoint(index, color)
+			end
+		else
+			data:AddPoint(index, (which == 'debuffs' or key ~= 'None') and colors[key] or E.media.bordercolor)
+		end
 	end
 end
 
@@ -675,6 +697,8 @@ function E:UpdateAuraCurves()
 			data = E:CreateColorCurve(LuaCurveTypeStep)
 
 			curves[which] = data
+		else -- empty the list
+			data:ClearPoints()
 		end
 
 		E:UpdateAuraCurve(which, data)
@@ -1025,7 +1049,7 @@ function E:PLAYER_ENTERING_WORLD(_, initLogin, isReload)
 		E.MediaUpdated = true
 	end
 
-	local _, instanceType = GetInstanceInfo()
+	local _, instanceType = IsInInstance()
 	if instanceType == 'pvp' then
 		E.BGTimer = E:ScheduleRepeatingTimer('RequestBGInfo', 5)
 		E:RequestBGInfo()
@@ -1128,12 +1152,12 @@ else
 end
 
 function E:PositionGameMenuButton()
-	if E.Retail or E.TBC then
+	if E.hasEditMode then
 		if E.private.skins.blizzard.enable and E.private.skins.blizzard.misc then
 			GameMenuFrame.Header.Text:SetTextColor(unpack(E.media.rgbvaluecolor))
 		end
 
-		local offset = E.TBC and 20 or 35
+		local offset = (E.Retail and 35) or 20
 		for button in GameMenuFrame.buttonPool:EnumerateActive() do
 			local text = button:GetText()
 
@@ -1186,14 +1210,14 @@ end
 function E:SetupGameMenu()
 	if GameMenuFrame.ElvUI then return end
 
-	if E.Retail or E.TBC then
+	if E.hasEditMode then
 		local button = CreateFrame('Button', 'ElvUI_GameMenuButton', GameMenuFrame, 'MainMenuFrameButtonTemplate')
 		button:SetScript('OnClick', E.ClickGameMenu)
 
-		if E.TBC then
-			button:Size(144, 21)
-		else
+		if E.Retail then
 			button:Size(200, 35)
+		else
+			button:Size(144, 21)
 		end
 
 		GameMenuFrame.ElvUI = button
@@ -1347,20 +1371,10 @@ do -- complicated backwards compatible menu
 end
 
 function E:UnitTankedByGroup(unit)
-	for _, unitToken in next, E.GroupUnitsByRole.TANK do
+	for unitToken in next, E.GroupUnitsByRole.TANK do
 		if E:GetThreatSituation(unit, unitToken) == 3 then
 			return unitToken
 		end
-	end
-end
-
-function E:GetThreatSituation(unit, feedbackUnit)
-	if not unit or not E:UnitExists(unit) then return end
-
-	if feedbackUnit and feedbackUnit ~= unit and E:UnitExists(feedbackUnit) then
-		return UnitThreatSituation(feedbackUnit, unit)
-	else
-		return UnitThreatSituation(unit)
 	end
 end
 
@@ -1374,16 +1388,19 @@ function E:GROUP_ROSTER_UPDATE()
 		wipe(units)
 	end
 
-	if E.IsInGroup then
-		local group = isInRaid and 'raid' or 'party'
-		for i = 1, (isInRaid and GetNumGroupMembers()) or GetNumSubgroupMembers() do
-			local unit = group..i
-			local guid = UnitGUID(unit)
-			local role = guid and (not E.allowRoles and (GetPartyAssignment('MAINTANK', unit) and 'TANK' or 'NONE') or UnitGroupRolesAssigned(unit))
-			if role then
-				E.GroupRoles[guid] = role
-				E.GroupUnitsByRole[role][guid] = unit
+	if not E.IsInGroup then return end
+
+	local group = isInRaid and 'raid' or 'party'
+	for i = 1, (isInRaid and GetNumGroupMembers()) or GetNumSubgroupMembers() do
+		local unit = group..i
+		local role = not E.allowRoles and (GetPartyAssignment('MAINTANK', unit) and 'TANK' or 'NONE') or UnitGroupRolesAssigned(unit)
+		if role then
+			if E:UnitIsUnit(unit, 'player') then
+				unit = 'player'
 			end
+
+			E.GroupRoles[unit] = role
+			E.GroupUnitsByRole[role][unit] = true
 		end
 	end
 end
@@ -1401,29 +1418,32 @@ function E:UnitExists(unit)
 end
 
 function E:UnitEffectiveLevel(unit)
-	if E.Retail or E.Mists or E.Wrath or E.TBC then
+	if E.Retail or E.TBC or E.Wrath or E.Mists then
 		return _G.UnitEffectiveLevel(unit)
 	else
 		return _G.UnitLevel(unit)
 	end
 end
 
-function E:GetClassificationColor(unit)
+function E:GetClassificationType(unit)
 	if UnitIsPlayer(unit) then return end
 
+	local baseClass = UnitClassBase(unit)
+	local _, instanceType = IsInInstance()
 	local classification = UnitClassification(unit)
 	local unitLevel = E:UnitEffectiveLevel(unit)
 	local maxLevel = E.expansionLevelMax
 
-	if classification == 'worldboss' or classification == 'rareelite' or classification == 'rare' then
+	if instanceType == 'party' and baseClass == 'PALADIN' then
+		return 'caster' -- In dungeons, check caster first so elite casters aren't missed
+	elseif classification == 'worldboss' or classification == 'rareelite' or classification == 'rare' then
 		return classification
-	elseif (classification == 'elite') and (unitLevel >= (maxLevel + 2)) then
+	elseif classification == 'elite' and (unitLevel >= (maxLevel + 2)) then
 		return 'eliteBoss'
-	elseif (classification == 'elite') and (unitLevel >= (maxLevel + 1)) then
+	elseif classification == 'elite' and (unitLevel >= (maxLevel + 1)) then
 		return 'eliteMini'
-	else
-		local baseClass = UnitClassBase(unit)
-		return (baseClass == 'PALADIN' and 'caster') or 'melee'
+	elseif baseClass == 'PALADIN' then
+		return 'caster'
 	end
 end
 
@@ -1447,7 +1467,7 @@ function E:CheckRestrictionState(which)
 end
 
 function E:IsChatRestricted()
-	return E:CheckRestrictionState('ChallengeMode') > 1 or E:CheckRestrictionState('Encounter') > 1
+	return GetCVarBool('addonChatRestrictionsForced') or (E:CheckRestrictionState('ChallengeMode') > 1 or E:CheckRestrictionState('Encounter') > 1)
 end
 
 function E:LoadAPI()

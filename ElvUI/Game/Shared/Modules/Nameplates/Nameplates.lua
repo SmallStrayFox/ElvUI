@@ -1,12 +1,13 @@
 local E, L, V, P, G = unpack(ElvUI)
 local NP = E:GetModule('NamePlates')
+local UF = E:GetModule('UnitFrames')
 local LSM = E.Libs.LSM
 local ElvUF = E.oUF
 
 local _G = _G
 local pcall, hooksecurefunc = pcall, hooksecurefunc
 local next, strsplit, tonumber = next, strsplit, tonumber
-local pairs, ipairs, wipe, tinsert = pairs, ipairs, wipe, tinsert
+local pairs, wipe, tinsert = pairs, wipe, tinsert
 
 local CreateFrame = CreateFrame
 local IsInInstance = IsInInstance
@@ -18,17 +19,13 @@ local UnitCreatureType = UnitCreatureType
 local UnitFactionGroup = UnitFactionGroup
 local UnitGUID = UnitGUID
 local UnitIsBattlePet = UnitIsBattlePet
-local UnitIsDead = UnitIsDead
 local UnitIsEnemy = UnitIsEnemy
 local UnitIsFriend = UnitIsFriend
 local UnitIsGameObject = UnitIsGameObject
 local UnitIsPlayer = UnitIsPlayer
 local UnitIsPVPSanctuary = UnitIsPVPSanctuary
-local UnitIsUnit = UnitIsUnit
 local UnitName = UnitName
 local UnitReaction = UnitReaction
-local UnitSelectionType = UnitSelectionType
-local UnitThreatSituation = UnitThreatSituation
 local UnitWidgetSet = UnitWidgetSet
 
 local UnitNameplateShowsWidgetsOnly = UnitNameplateShowsWidgetsOnly
@@ -44,41 +41,36 @@ local GetCVar = C_CVar.GetCVar
 
 local POWERTYPE_ALTERNATE = Enum.PowerType.Alternate or 10
 
-do	-- credit: oUF/private.lua
-	local selectionTypes = {[0]=0,[1]=1,[2]=2,[3]=3,[4]=4,[5]=5,[6]=6,[7]=7,[8]=8,[9]=9,[13]=13}
-	-- 10 and 11 are unavailable to players, 12 is inconsistent due to bugs and its reliance on cvars
-
-	function NP:UnitSelectionType(unit, considerHostile)
-		if considerHostile and UnitThreatSituation('player', unit) then
-			return 0
-		elseif E.Retail then
-			return selectionTypes[UnitSelectionType(unit, true)]
-		end
-	end
-end
-
 local Blacklist = {
-	PLAYER = {
-		enable = true,
-		health = {
-			enable = true,
-		},
-	},
-	ENEMY_PLAYER = {},
-	FRIENDLY_PLAYER = {},
-	ENEMY_NPC = {},
-	FRIENDLY_NPC = {},
+	PLAYER = { enable = true, health = { enable = true }, },
+	ENEMY_PLAYER = { enable = true, health = { enable = true }, },
+	FRIENDLY_PLAYER = { enable = true, health = { enable = true }, },
+	ENEMY_NPC = { enable = true, health = { enable = true }, },
+	FRIENDLY_NPC = { enable = true, health = { enable = true }, },
 }
 
 function NP:ResetAuraPriority()
 	for unitType, content in pairs(E.db.nameplates.units) do
 		local default = P.nameplates.units[unitType]
 		if default then
-			if content.buffs and content.buffs.filters then
-				content.buffs.filters.priority = default.buffs.filters.priority
+			local buffs = content.buffs
+			if buffs and buffs.filters then
+				buffs.filters.priority = default.buffs.filters.priority
 			end
-			if content.debuffs and content.debuffs.filters then
-				content.debuffs.filters.priority = default.debuffs.filters.priority
+
+			local debuffs = content.debuffs
+			if debuffs and debuffs.filters then
+				debuffs.filters.priority = default.debuffs.filters.priority
+			end
+
+			for key in next, E.AuraDefaults do
+				if buffs then
+					buffs[key] = default.buffs[key]
+				end
+
+				if debuffs then
+					debuffs[key] = default.debuffs[key]
+				end
 			end
 		end
 	end
@@ -225,9 +217,11 @@ function NP:PLAYER_REGEN_ENABLED()
 end
 
 function NP:Style(unit)
+	local plate = self:GetParent()
 	local frameName = self:GetName()
 	self.frameName = frameName
-	self.isNamePlate = true
+	self.blizzPlate = plate.UnitFrame
+	self.isNamePlate = true -- used in auraskip
 
 	if frameName == 'ElvNP_Player' then
 		NP.PlayerFrame = self
@@ -244,16 +238,33 @@ function NP:Style(unit)
 	return self
 end
 
-function NP:Construct_RaisedELement(nameplate)
-	local RaisedElement = CreateFrame('Frame', '$parent_RaisedElement', nameplate)
-	RaisedElement:SetFrameStrata(nameplate:GetFrameStrata())
-	RaisedElement:SetFrameLevel(10)
-	RaisedElement:SetAllPoints()
-	RaisedElement:EnableMouse(false)
+function NP:Construct_StackingBounds(nameplate)
+	local element = CreateFrame('Frame', '$parent_StackingBounds', nameplate)
+	element:SetAllPoints()
 
-	RaisedElement.frameName = RaisedElement:GetName()
+	-- little magic (part one): SetStackingBoundsFrame needs it
+	local stacking = element:CreateTexture()
+	stacking:SetColorTexture(1, 0, 0, 0)
+	stacking:SetAllPoints(element)
 
-	return RaisedElement
+	-- little magic (part two): fixes fps drops with stacking
+	local plate = nameplate:GetParent()
+	if plate and plate.SetStackingBoundsFrame then
+		plate:SetStackingBoundsFrame(element)
+	end
+
+	return element
+end
+
+function NP:Construct_RaisedElement(nameplate)
+	local element = CreateFrame('Frame', '$parent_RaisedElement', nameplate)
+	element:EnableMouse(false)
+	element:SetFrameLevel(10)
+	element:SetAllPoints()
+
+	element.frameName = element:GetName()
+
+	return element
 end
 
 function NP:Construct_ClassPowerTwo(nameplate)
@@ -282,7 +293,8 @@ function NP:StyleTargetPlate(nameplate)
 	nameplate:Point('CENTER')
 	nameplate:Size(NP.db.clickSize.personalWidth, NP.db.clickSize.personalHeight)
 
-	nameplate.RaisedElement = NP:Construct_RaisedELement(nameplate)
+	nameplate.StackingBounds = NP:Construct_StackingBounds(nameplate)
+	nameplate.RaisedElement = NP:Construct_RaisedElement(nameplate)
 	nameplate.ClassPower = NP:Construct_ClassPower(nameplate)
 
 	NP:Construct_ClassPowerTwo(nameplate)
@@ -323,7 +335,10 @@ function NP:StylePlate(nameplate)
 	nameplate:ClearAllPoints()
 	nameplate:Point('CENTER')
 
-	nameplate.RaisedElement = NP:Construct_RaisedELement(nameplate)
+	nameplate.blizzAuras = { BuffList = {}, DebuffList = {}, CrowdControlList = {} }
+
+	nameplate.StackingBounds = NP:Construct_StackingBounds(nameplate)
+	nameplate.RaisedElement = NP:Construct_RaisedElement(nameplate)
 	nameplate.Health = NP:Construct_Health(nameplate)
 	nameplate.Health.Text = NP:Construct_TagText(nameplate)
 	nameplate.Health.Text.frequentUpdates = .1
@@ -356,6 +371,61 @@ function NP:StylePlate(nameplate)
 	hooksecurefunc(nameplate, 'UpdateAllElements', NP.PostUpdateAllElements)
 end
 
+do
+	local elements = {
+		-- on the raised element
+		QuestIcons = true,
+		Portrait = true,
+		PVPRole = true,
+		-- on the nameplate itself
+		Highlight = false
+	}
+
+	function NP:ReparentNotNameonly(nameplate, parent)
+		for name, raised in next, elements do
+			local element = nameplate[name]
+			if element then
+				element:SetParent(parent or (raised and nameplate.RaisedElement) or nameplate)
+			end
+		end
+	end
+end
+
+do
+	local elements = {
+		-- on the raised element
+		ClassificationIndicator = true,
+		PvPIndicator = true,
+		PvPClassificationIndicator = true,
+		ThreatIndicator = true,
+		-- on the nameplate itself
+		Health = false,
+		HealthPrediction = false,
+		Power = false,
+		Castbar = false,
+		TargetIndicator = false,
+		ClassPower = false,
+		Auras_ = false,
+		Buffs_ = false,
+		Debuffs_ = false
+	}
+
+	if E.myclass == 'DEATHKNIGHT' then
+		elements.Runes = false
+	elseif E.myclass == 'MONK' then
+		elements.Stagger = false
+	end
+
+	function NP:ReparentElements(nameplate, parent)
+		for name, raised in next, elements do
+			local element = nameplate[name]
+			if element then
+				element:SetParent(parent or (raised and nameplate.RaisedElement) or nameplate)
+			end
+		end
+	end
+end
+
 function NP:UpdatePlate(nameplate, updateBase)
 	NP:Update_RaidTargetIndicator(nameplate)
 	NP:Update_PVPRole(nameplate)
@@ -371,6 +441,9 @@ function NP:UpdatePlate(nameplate, updateBase)
 			nameplate.ClassPower:SetAlpha(0)
 		end
 	elseif updateBase and db.enable then
+		NP:ReparentElements(nameplate)
+		NP:ReparentNotNameonly(nameplate)
+
 		NP:Update_Tags(nameplate)
 		NP:Update_Health(nameplate)
 		NP:Update_HealthPrediction(nameplate)
@@ -386,55 +459,20 @@ function NP:UpdatePlate(nameplate, updateBase)
 		NP:Update_ThreatIndicator(nameplate)
 		NP:Update_Cutaway(nameplate)
 		NP:Update_PrivateAuras(nameplate)
-
 		NP:Update_ClassPowerTwo(nameplate)
 
 		if nameplate == NP.PlayerFrame then
 			NP:Update_Fader(nameplate)
 		end
-	elseif db.enable then
-		NP:Update_Health(nameplate, true) -- this will only reset the ouf vars so it won't hold stale threat ones
 	end
-end
-
-NP.DisableInNotNameOnly = {
-	'QuestIcons',
-	'Highlight',
-	'Portrait',
-	'PVPRole'
-}
-
-NP.DisableElements = {
-	'Health',
-	'HealthPrediction',
-	'Power',
-	'ClassificationIndicator',
-	'Castbar',
-	'ThreatIndicator',
-	'TargetIndicator',
-	'ClassPower',
-	'PvPIndicator',
-	'PvPClassificationIndicator',
-	'Auras'
-}
-
-if E.myclass == 'DEATHKNIGHT' then
-	tinsert(NP.DisableElements, 'Runes')
-elseif E.myclass == 'MONK' then
-	tinsert(NP.DisableElements, 'Stagger')
 end
 
 function NP:DisablePlate(nameplate, nameOnly, hideRaised)
-	for _, element in ipairs(NP.DisableElements) do
-		if nameplate:IsElementEnabled(element) then
-			nameplate:DisableElement(element)
-		end
-	end
-
 	if hideRaised and nameplate.RaisedElement:IsShown() then
-		nameplate.RaisedElement:Hide()
+		nameplate.RaisedElement:Hide() -- reshown by NAME_PLATE_UNIT_ADDED
 	end
 
+	NP:ReparentElements(nameplate, E.HiddenFrame)
 	NP:Update_PrivateAuras(nameplate, true)
 
 	if nameOnly then
@@ -464,11 +502,7 @@ function NP:DisablePlate(nameplate, nameOnly, hideRaised)
 			NP:SetupTarget(nameplate, true)
 		end
 	else
-		for _, element in ipairs(NP.DisableInNotNameOnly) do
-			if nameplate:IsElementEnabled(element) then
-				nameplate:DisableElement(element)
-			end
-		end
+		NP:ReparentNotNameonly(nameplate, E.HiddenFrame)
 	end
 end
 
@@ -532,6 +566,7 @@ function NP:EnviromentConditionals()
 
 	local inInstance, instanceType = IsInInstance()
 	local value = (inInstance and instanceType) or (IsResting() and 'resting') or 'world'
+	NP.InInstance, NP.InstanceType = inInstance, instanceType
 
 	-- Handle friendly nameplates if friendly combat toggle is not set
 	if env.friendlyEnabled and db.showFriendlyCombat == 'DISABLED' then
@@ -715,28 +750,21 @@ function NP:UpdatePlateBase(nameplate)
 end
 
 function NP:PLAYER_TARGET_CHANGED(_, unit)
-	if self then
-		self.isDead = UnitIsDead(unit)
-	end
-
-	-- pass it, even as nil here
-	NP:SetupTarget(self)
+	NP:SetupTarget(self) -- pass it, even as nil here
 end
 
 function NP:NAME_PLATE_UNIT_ADDED(_, unit)
 	if not unit then unit = self.unit end
 
-	self.blizzPlate = self:GetParent().UnitFrame
 	self.widgetsOnly = E.Retail and self.blizzPlate and UnitNameplateShowsWidgetsOnly(unit)
 	self.widgetSet = E.Retail and UnitWidgetSet(unit)
 	self.classification = UnitClassification(unit)
 	self.creatureType = UnitCreatureType(unit)
-	self.isMe = UnitIsUnit(unit, 'player')
-	self.isPet = UnitIsUnit(unit, 'pet')
+	self.isMe = E:UnitIsUnit(unit, 'player')
+	self.isPet = E:UnitIsUnit(unit, 'pet')
 	self.isFriend = UnitIsFriend('player', unit)
 	self.isEnemy = UnitIsEnemy('player', unit)
 	self.isPlayer = UnitIsPlayer(unit)
-	self.isDead = UnitIsDead(unit)
 	self.isGameObject = UnitIsGameObject(unit)
 	self.isPVPSanctuary = UnitIsPVPSanctuary(unit)
 	self.isBattlePet = not E.Classic and UnitIsBattlePet(unit)
@@ -783,7 +811,7 @@ function NP:NAME_PLATE_UNIT_ADDED(_, unit)
 		self.widgetContainer:SetPoint(E.InversePoints[point], self, point, db.xOffset, db.yOffset)
 	end
 
-	if self.widgetsOnly or self.isGameObject or (self.isDead and not self.isPlayer) then
+	if self.widgetsOnly or self.isGameObject then
 		NP:DisablePlate(self, nil, true)
 
 		self.previousType = nil -- dont get the plate stuck for next unit
@@ -843,12 +871,16 @@ function NP:NAME_PLATE_UNIT_REMOVED(event, unit)
 	self.npcID = nil -- just cause
 end
 
-function NP:UNIT_FACTION(event, unit)
+function NP:UNIT_FACTION(_, unit)
+	if not unit or self.unit ~= unit then return end
+
+	self.isMe = E:UnitIsUnit(unit, 'player')
 	self.reaction = UnitReaction('player', unit) -- Player Reaction
 	self.repReaction = UnitReaction(unit, 'player') -- Reaction to Player
 	self.isFriend = UnitIsFriend('player', unit)
 	self.isEnemy = UnitIsEnemy('player', unit)
 	self.faction = UnitFactionGroup(unit)
+	self.isPVPSanctuary = UnitIsPVPSanctuary(unit)
 	self.battleFaction = E:GetUnitBattlefieldFaction(unit)
 	self.classColor = (self.isPlayer and E:ClassColor(self.classFile)) or (self.repReaction and NP.Colors.reactions[self.repReaction]) or nil
 
@@ -857,26 +889,92 @@ function NP:UNIT_FACTION(event, unit)
 	NP:UpdatePlateBase(self)
 end
 
-function NP:CheckDeath(event, unit)
-	self.isDead = UnitIsDead(unit)
+function NP:GetThreatSituationColor(indicator, status)
+	local colors, color = NP.db.colors.threat
+	if status == 3 then -- securely tanking
+		color = (indicator.useSolo and colors.soloColor) or (indicator.isTank and colors.goodColor) or colors.badColor
+	elseif status == 2 then -- insecurely tanking
+		color = (indicator.offTank and colors.offTankColorBadTransition) or (indicator.isTank and colors.badTransition) or colors.goodTransition
+	elseif status == 1 then -- not tanking but threat higher than tank
+		color = (indicator.offTank and colors.offTankColorGoodTransition) or (indicator.isTank and colors.goodTransition) or colors.badTransition
+	else -- not tanking at all
+		color = (indicator.offTank and colors.offTankColor) or (indicator.isTank and colors.badColor) or colors.goodColor
+	end
 
-	if self.isDead and not self.isPlayer then
-		NP:DisablePlate(self, nil, true)
+	return color, color == colors.goodColor
+end
 
-		self.previousType = nil -- dont get the plate stuck for next unit
+function NP:GetThreatSituationScale(indicator, db, status)
+	if status == 3 then -- securely tanking
+		return (indicator.useSolo and db.goodScale) or (indicator.isTank and db.goodScale) or db.badScale
+	elseif status == 2 then -- insecurely tanking
+		return 1
+	elseif status == 1 then -- not tanking but threat higher than tank
+		return 1
+	else -- not tanking at all
+		return (indicator.offTank and db.goodScale) or (indicator.isTank and db.badScale) or db.goodScale
 	end
 end
 
-function NP:NamePlateCallBack(event, unit)
-	local success, nameplate = pcall(C_NamePlate_GetNamePlateForUnit, unit)
-	if not success or not nameplate or not nameplate.UpdateAllElements or nameplate.widgetsOnly then
-		return -- prevent error when loading in with our plates and Plater or on restricted units
+function NP:AuraFilter(...)
+	if NP.db.useBlizzardAuras then
+		return true -- already filtered by blizzard
+	else
+		return UF.AuraFilter(self, ...)
+	end
+end
+
+function NP:BlizzardPlate_RefreshList(listFrame, auraList)
+	if not NP.db.useBlizzardAuras then return end
+
+	local blizzPlate = self:GetParent()
+	local plate = blizzPlate:GetParent()
+
+	local nameplate = plate and plate.unitFrame
+	local blizzAuras = nameplate and nameplate.blizzAuras
+	if not blizzAuras then return end
+
+	local list
+	if listFrame == self.BuffListFrame and auraList == self.buffList then
+		list = blizzAuras.BuffList
+	elseif listFrame == self.DebuffListFrame and auraList == self.debuffList then
+		list = blizzAuras.DebuffList
+	elseif listFrame == self.CrowdControlListFrame and auraList == self.crowdControlList then
+		list = blizzAuras.CrowdControlList
 	end
 
-	if event == 'UNIT_FACTION' then
+	if list then
+		nameplate.allowAuraUpdate = true
+
+		NP:BlizzardAuras_UpdateAuras(list, listFrame, auraList)
+	end
+end
+
+function NP:BlizzardPlate_RefreshAuras(updateInfo)
+	if not NP.db.useBlizzardAuras then return end
+
+	NP:NamePlateCallBack('FAKE_REFRESH_AURAS', self.unitToken, updateInfo)
+end
+
+function NP:NamePlateCallBack(event, unit, updateInfo)
+	local success, plate = pcall(C_NamePlate_GetNamePlateForUnit, unit)
+	if not success or not plate then return end -- prevent error on restricted units
+
+	local nameplate = plate.unitFrame
+	if not nameplate or not nameplate.UpdateAllElements then return end -- prevent error with plater
+	if nameplate.widgetsOnly then return end -- not required to update this one
+
+	if event == 'FAKE_REFRESH_AURAS' then
+		if not nameplate.allowAuraUpdate then return end
+
+		nameplate.allowAuraUpdate = nil
+
+		local element = nameplate.Buffs or nameplate.Debuffs or nameplate.Auras
+		if element then -- any of them will work, oUF will handle all three
+			element.UpdateAuras(nameplate, event, unit, updateInfo)
+		end
+	elseif event == 'UNIT_FACTION' then
 		NP.UNIT_FACTION(nameplate, event, unit)
-	elseif event == 'UNIT_HEALTH' or event == 'UNIT_MAXHEALTH' then
-		NP.CheckDeath(nameplate, event, unit)
 	end
 end
 
@@ -965,12 +1063,38 @@ function NP:UpdateColors()
 	NP.Colors.selection[13] = E:SetColorTable(NP.Colors.selection[13], NP.db.colors.selection[13])
 end
 
-function NP:SetStatusBarColor(bar, r, g, b)
-	bar:GetStatusBarTexture():SetVertexColor(r, g, b)
+function NP:SetStatusBarColor(bar, r, g, b, a)
+	bar:GetStatusBarTexture():SetVertexColor(r, g, b, a)
 
 	if bar.bg then
 		bar.bg:SetVertexColor(r, g, b, NP.multiplier)
 	end
+end
+
+function NP:BlizzardAuras_UpdateAuras(list, listFrame, auraList)
+	wipe(list)
+
+	for _, child in next, { listFrame:GetChildren() } do
+		list[child.auraInstanceID] = auraList[child.auraInstanceID] or nil
+	end
+end
+
+function NP:BlizzardAuras_GetAuras(nameplate, which)
+	if not NP.db.useBlizzardAuras or not nameplate.blizzAuras then return end
+
+	return nameplate.blizzAuras[which] or nil
+end
+
+function NP:GetBlizzardCrowdControl(nameplate)
+	return NP:BlizzardAuras_GetAuras(nameplate, 'CrowdControlList')
+end
+
+function NP:GetBlizzardBuffs(nameplate)
+	return NP:BlizzardAuras_GetAuras(nameplate, 'BuffList')
+end
+
+function NP:GetBlizzardDebuffs(nameplate)
+	return NP:BlizzardAuras_GetAuras(nameplate, 'DebuffList')
 end
 
 function NP:Initialize()
@@ -1067,11 +1191,9 @@ function NP:Initialize()
 	NP:RegisterEvent('PLAYER_REGEN_ENABLED')
 	NP:RegisterEvent('PLAYER_REGEN_DISABLED')
 	NP:RegisterEvent('PLAYER_ENTERING_WORLD')
-	NP:RegisterEvent('UNIT_FACTION', 'NamePlateCallBack')
-	NP:RegisterEvent('UNIT_HEALTH', 'NamePlateCallBack')
-	NP:RegisterEvent('UNIT_MAXHEALTH', 'NamePlateCallBack')
 	NP:RegisterEvent('PLAYER_UPDATE_RESTING', 'EnviromentConditionals')
 	NP:RegisterEvent('ZONE_CHANGED_NEW_AREA', 'EnviromentConditionals')
+	NP:RegisterEvent('UNIT_FACTION', 'NamePlateCallBack')
 
 	if not E.Retail then
 		NP:RegisterEvent('COMBAT_LOG_EVENT_UNFILTERED')
