@@ -134,10 +134,10 @@ local function Update(frame, event, unit)
 		(element.DynamicFlight and oUF.isRetail and not isGliding) or
 		(element.Hover and GetMouseFocus() == (frame.__faderobject or frame))
 	then
-		ToggleAlpha(self, element, element.MaxAlpha)
+		ToggleAlpha(frame, element, element.MaxAlpha)
 	elseif element.Health and element.HealthCurve then
 		element:ClearTimers()
-		self:SetAlpha(select(4, UnitHealthPercent(unit, true, element.HealthCurve):GetRGBA()))
+		frame:SetAlpha(select(4, UnitHealthPercent(unit, true, element.HealthCurve):GetRGBA()))
 	elseif element.Delay then
 		if element.DelayAlpha then
 			ToggleAlpha(frame, element, element.DelayAlpha)
@@ -270,13 +270,13 @@ local options = {
 		end
 	},
 	Health = {
-		enable = function(self)
+		enable = function(frame)
 			if C_CurveUtil then
 				local curve = C_CurveUtil.CreateColorCurve()
 				curve:SetType(Enum.LuaCurveType.Step)
 				curve:AddPoint(0, CreateColor(1, 1, 1, 1))
 				curve:AddPoint(1, CreateColor(1, 1, 1, 0))
-				self.Fader.HealthCurve = curve
+				frame.Fader.HealthCurve = curve
 			end
 
 			if oUF.isClassic then
