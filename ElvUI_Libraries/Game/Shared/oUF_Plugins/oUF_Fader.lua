@@ -135,14 +135,14 @@ local function Update(frame, event, unit)
 		(element.DynamicFlight and oUF.isRetail and not isGliding) or
 		(element.Hover and GetMouseFocus() == (frame.__faderobject or frame))
 	then
-		ToggleAlpha(self, element, element.MaxAlpha)
+		ToggleAlpha(frame, element, element.MaxAlpha)
 	elseif element.Health and element.HealthCurve then
 		-- 12.0: health is a secret value; use the curve to map health% to alpha
 		-- without ever comparing it. SetAlpha accepts secret values by design.
 		-- Call SetAlpha directly rather than through ToggleAlpha to avoid
 		-- GetAlpha() arithmetic in the Smooth path operating on a secret value.
 		element:ClearTimers()
-		self:SetAlpha(select(4, UnitHealthPercent(unit, true, element.HealthCurve):GetRGBA()))
+		frame:SetAlpha(select(4, UnitHealthPercent(unit, true, element.HealthCurve):GetRGBA()))
 	elseif element.Delay then
 		if element.DelayAlpha then
 			ToggleAlpha(frame, element, element.DelayAlpha)
@@ -276,15 +276,12 @@ local options = {
 	},
 	Health = {
 		enable = function(self)
-			-- 12.0: health values are secret; build a step curve so the engine
-			-- maps health% to alpha internally without exposing the value.
-			-- full health (1.0) → alpha 0 (hidden), any missing → alpha 1 (visible).
 			if C_CurveUtil then
 				local curve = C_CurveUtil.CreateColorCurve()
 				curve:SetType(Enum.LuaCurveType.Step)
 				curve:AddPoint(0, CreateColor(1, 1, 1, 1))
 				curve:AddPoint(1, CreateColor(1, 1, 1, 0))
-				self.Fader.HealthCurve = curve
+				frame.Fader.HealthCurve = curve
 			end
 
 			if oUF.isClassic then
