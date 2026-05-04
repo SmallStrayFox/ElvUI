@@ -135,6 +135,9 @@ local function Update(frame, event, unit)
 		(element.Hover and GetMouseFocus() == (frame.__faderobject or frame))
 	then
 		ToggleAlpha(frame, element, element.MaxAlpha)
+	elseif element.Health and element.HealthCurve then
+		element:ClearTimers()
+		frame:SetAlpha(select(4, UnitHealthPercent(unit, true, element.HealthCurve):GetRGBA()))
 	elseif element.Delay then
 		if element.DelayAlpha then
 			ToggleAlpha(frame, element, element.DelayAlpha)
@@ -268,6 +271,14 @@ local options = {
 	},
 	Health = {
 		enable = function(frame)
+			if C_CurveUtil then
+				local curve = C_CurveUtil.CreateColorCurve()
+				curve:SetType(Enum.LuaCurveType.Step)
+				curve:AddPoint(0, CreateColor(1, 1, 1, 1))
+				curve:AddPoint(1, CreateColor(1, 1, 1, 0))
+				frame.Fader.HealthCurve = curve
+			end
+
 			if oUF.isClassic then
 				frame:RegisterEvent('UNIT_HEALTH_FREQUENT', Update)
 			end
