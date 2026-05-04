@@ -20,6 +20,9 @@ function UF:ModelAlphaFix(value)
 		local portraitAlpha = portrait:GetAlpha()
 		if issecretvalue and issecretvalue(portraitAlpha) then return end
 		local alpha = value * portraitAlpha
+		local portraitAlpha = portrait:GetAlpha()
+		if issecretvalue and issecretvalue(portraitAlpha) then return end
+		local alpha = value * portraitAlpha
 		portrait:SetModelAlpha(alpha)
 		portrait.backdrop:SetAlpha(alpha)
 	end
@@ -165,8 +168,9 @@ function UF:PortraitUpdate(unit, hasStateChanged)
 
 		-- mimic ModelAlphaFix, so when the module updates the correct alpha is set
 		local frame = self.__owner
-		local alpha = frame.USE_PORTRAIT_OVERLAY and db.overlayAlpha or 1
-		self:SetModelAlpha(alpha * frame:GetAlpha())
+		local alpha = frame:GetAlpha()
+		local modelAlpha = frame.USE_PORTRAIT_OVERLAY and db.overlayAlpha or 1
+		self:SetModelAlpha(modelAlpha * (E:IsSecretValue(alpha) and 1 or alpha))
 
 		-- handle the other settings
 		self:SetDesaturation(db.desaturation or 0)

@@ -2,6 +2,7 @@
 local E = unpack(ElvUI)
 local L = E.Libs.ACL:NewLocale('ElvUI', 'zhCN')
 
+L["Line Width:"] = "每行宽度:"
 L[" |cff00ff00bound to |r"] = " |cff00ff00绑定到 |r"
 L["%s frame has a conflicting anchor point. Forcing the Buffs to be attached to the main unitframe."] = "%s 框体有一个冲突的锚点. 强制将增益附加到主单位框体上."
 L["%s is attempting to share the Global Profile with you. Would you like to accept the request?"] = "%s 试图向你分享全局配置文件, 你是否接受?"
@@ -40,6 +41,7 @@ L["Auto Deposit"] = "自动存入"
 L["Auto Scale"] = "自动缩放"
 L["Avoidance Breakdown"] = "免伤统计"
 L["Azerite Bar"] = "艾泽里特能量条"
+L["Backpack"] = "背包"
 L["Bag Bar"] = "背包条"
 L["Bags"] = "背包"
 L["Bags (Grow Down)"] = "背包 (向下增长)"
@@ -320,7 +322,7 @@ L["Stack Size"] = "堆叠数量"
 L["Stance Bar"] = "姿态条"
 L["Status"] = "状态"
 L["Steps"] = "步骤"
-L["Sticky Frames"] = "框体贴附"
+L["Sticky Frames"] = "框体吸附"
 L["System"] = "系统信息"
 L["Talent/Loot Specialization"] = "天赋/拾取专精"
 L["Target Aura Bars"] = "目标光环条"
@@ -330,7 +332,7 @@ L["Target Mitigation"] = "目标减伤"
 L["Targeted By:"] = "同目标的有:"
 L["TargetTarget Frame"] = "目标的目标框体"
 L["TargetTargetTarget Frame"] = "目标的目标的目标框体"
-L["Temporary Move"] = "移动背包"
+L["Temporary Move"] = "临时移动"
 L["The chat windows function the same as Blizzard standard chat windows, you can right click the tabs and drag them around, rename, etc. Please click the button below to setup your chat windows."] = "对话窗口与 WoW 原始对话窗口的操作方式相同, 你可以右击分页标签来拖拽、重命名等等. 请点击下方按钮以设置对话窗口."
 L["The in-game configuration menu can be accessed by typing the /ec command. Press the button below if you wish to skip the installation process."] = "可以通过输入 /ec 命令访问游戏内配置菜单.如果您想跳过安装过程, 请点击下方按钮."
 L["The profile you tried to import already exists. Choose a new name or accept to overwrite the existing profile."] = "你尝试导入的配置文件已经存在, 请选择一个新的名称或者确认覆盖存在的配置文件."
@@ -445,7 +447,7 @@ L["LOGIN_MSG_HELP"] = ("请使用 */ehelp|r 获取可用的 *ElvUI|r 命令列�
 L["UPDATE_REQUEST"] = "您的安装似乎有些问题. 请重新安装 ElvUI."
 
 ----------------------------------
-L["AP:"] = "神器能量:"	-- Attack Power
+L["AP:"] = "攻击强度:"	-- Attack Power
 L["XP:"] = "经验:"		-- Experience
 L["G"] = "公会"			-- Chat: Guild
 L["I"] = "副本"			-- Chat: Instance

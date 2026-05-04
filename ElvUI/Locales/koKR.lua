@@ -2,6 +2,7 @@
 local E = unpack(ElvUI)
 local L = E.Libs.ACL:NewLocale('ElvUI', 'koKR')
 
+L["Line Width:"] = true
 L[" |cff00ff00bound to |r"] = " |cff00ff00키로 다음의 행동을 실행합니다 |r"
 L["%s frame has a conflicting anchor point. Forcing the Buffs to be attached to the main unitframe."] = "%s 프레임에 버프를 본체 프레임에 강제로 연결하는 충돌 앵커가 있습니다."
 L["%s is attempting to share the Global Profile with you. Would you like to accept the request?"] = true
@@ -40,6 +41,7 @@ L["Auto Deposit"] = true
 L["Auto Scale"] = "UI 자동조절"
 L["Avoidance Breakdown"] = "방어율 목록"
 L["Azerite Bar"] = "아제라이트 바"
+L["Backpack"] = true
 L["Bag Bar"] = "가방바"
 L["Bags"] = "가방"
 L["Bags (Grow Down)"] = "가방 위치(아래로 성장)"

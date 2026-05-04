@@ -73,7 +73,8 @@ E.physicalWidth, E.physicalHeight = GetPhysicalScreenSize()
 E.screenWidth, E.screenHeight = GetScreenWidth(), GetScreenHeight()
 E.resolution = format('%dx%d', E.physicalWidth, E.physicalHeight)
 E.perfect = 768 / E.physicalHeight
-E.allowRoles = E.Retail or E.TBC or E.Mists or E.Wrath or E.ClassicAnniv or E.ClassicAnnivHC or E.ClassicSOD
+E.hasEditMode = E.Retail or E.TBC or E.Wrath
+E.allowRoles = E.Retail or E.TBC or E.Wrath or E.Mists or E.ClassicAnniv or E.ClassicAnnivHC or E.ClassicSOD
 E.NewSign = [[|TInterface\OptionsFrame\UI-OptionsFrame-NewFeatureIcon:14:14|t]]
 E.NewSignNoWhatsNew = [[|TInterface\OptionsFrame\UI-OptionsFrame-NewFeatureIcon:14:14:0:0|t]]
 E.TexturePath = [[Interface\AddOns\ElvUI\Media\Textures\]] -- for plugins?
@@ -160,15 +161,16 @@ E.Curves = { -- Midnight Color Curves (nil values created later)
 	Duration = nil, -- duration object for SetTimeFromStart
 	Float = {
 		Alpha = nil, -- float for hiding at Zero
-		Desaturation = nil, -- float curve for SetDesaturation
+		Desaturate = nil, -- float curve for SetDesaturation
 	},
 	Color = {
 		Default = nil, -- simple red, yellow, green curve for various places
 		Dispel = nil, -- color curve for IsDispellableByMe; updated by ListUpdated in LibDispel
 		Auras = { -- color curves created and updated by UpdateAuraCurves
-			auras = false,	-- these all
-			buffs = false,	-- stay false
-			debuffs = false	-- on classics
+			auras = false,		-- these all
+			buffs = false,		-- stay false
+			debuffs = false,	-- on classics
+			highlight = false
 		}
 	}
 }
@@ -351,8 +353,8 @@ function E:UpdateMedia(mediaType)
 
 	if E.db.cooldown.enable then
 		for key in next, P.cooldown do
-			local db = type(key) == 'table' and E.db.cooldown[key]
-			if db then
+			local db = E.db.cooldown[key]
+			if type(db) == 'table' and db.colors then
 				E:UpdateClassColor(db.colors.text)
 				E:UpdateClassColor(db.colors.edge)
 				E:UpdateClassColor(db.colors.edgeCharge)
@@ -1029,7 +1031,7 @@ function E:UpdateStart(skipCallback, skipUpdateDB)
 	E:UpdateUnitFrames()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1555,7 +1557,7 @@ function E:UpdateMediaItems(skipCallback)
 	E:UpdateStatusBars()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1566,7 +1568,7 @@ function E:UpdateLayout(skipCallback)
 	Layout:SetDataPanelStyle()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1580,7 +1582,7 @@ function E:UpdateActionBars(skipCallback)
 	end
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1588,7 +1590,7 @@ function E:UpdateNamePlates(skipCallback)
 	NamePlates:ConfigureAll()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1602,7 +1604,7 @@ function E:UpdateBags(skipCallback)
 	Bags:UpdateLayouts()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1611,7 +1613,7 @@ function E:UpdateChat(skipCallback)
 	Chat:UpdateEditboxAnchors()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1620,7 +1622,7 @@ function E:UpdateDataBars(skipCallback)
 	DataBars:UpdateAll()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1628,7 +1630,7 @@ function E:UpdateDataTexts(skipCallback)
 	DataTexts:LoadDataTexts()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1636,7 +1638,7 @@ function E:UpdateMinimap(skipCallback)
 	Minimap:UpdateSettings()
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1645,7 +1647,7 @@ function E:UpdateAuras(skipCallback)
 	if Auras.DebuffFrame then Auras:UpdateHeader(Auras.DebuffFrame) end
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1659,7 +1661,7 @@ function E:UpdateMisc(skipCallback)
 	end
 
 	if not skipCallback then
-		E.callbacks:Fire('StaggeredUpdate')
+		E:StaggeredUpdate()
 	end
 end
 
@@ -1685,7 +1687,7 @@ end
 do
 	local staggerDelay = 0.02
 	local staggerTable = {}
-	local function CallStaggeredUpdate()
+	function E:StaggeredUpdate()
 		local nextUpdate, nextDelay = staggerTable[1]
 		if nextUpdate then
 			tremove(staggerTable, 1)
@@ -1694,10 +1696,9 @@ do
 				nextDelay = 0.05
 			end
 
-			E:Delay(nextDelay or staggerDelay, E[nextUpdate])
+			E:Delay(nextDelay or staggerDelay, E[nextUpdate], E)
 		end
 	end
-	E:RegisterCallback('StaggeredUpdate', CallStaggeredUpdate)
 
 	function E:StaggeredUpdateAll(event)
 		if not E.initialized then
@@ -1707,29 +1708,38 @@ do
 
 		if (not event or event == 'OnProfileChanged' or event == 'OnProfileCopied') and not E.staggerUpdateRunning then
 			tinsert(staggerTable, 'UpdateLayout')
+
 			if ActionBars.Initialized then
 				tinsert(staggerTable, 'UpdateActionBars')
 			end
+
 			if NamePlates.Initialized then
 				tinsert(staggerTable, 'UpdateNamePlates')
 			end
+
 			if Bags.Initialized then
 				tinsert(staggerTable, 'UpdateBags')
 			end
+
 			if Chat.Initialized then
 				tinsert(staggerTable, 'UpdateChat')
 			end
+
 			if Tooltip.Initialized then
 				tinsert(staggerTable, 'UpdateTooltip')
 			end
+
 			tinsert(staggerTable, 'UpdateDataBars')
 			tinsert(staggerTable, 'UpdateDataTexts')
+
 			if Minimap.Initialized then
 				tinsert(staggerTable, 'UpdateMinimap')
 			end
+
 			if Auras.BuffFrame or Auras.DebuffFrame then
 				tinsert(staggerTable, 'UpdateAuras')
 			end
+
 			tinsert(staggerTable, 'UpdateMisc')
 			tinsert(staggerTable, 'UpdateEnd')
 

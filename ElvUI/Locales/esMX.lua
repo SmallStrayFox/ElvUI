@@ -2,6 +2,7 @@
 local E = unpack(ElvUI)
 local L = E.Libs.ACL:NewLocale('ElvUI', 'esMX')
 
+L["Line Width:"] = true
 L[" |cff00ff00bound to |r"] = " |cff00ff00ligado(a) a |r"
 L["%s frame has a conflicting anchor point. Forcing the Buffs to be attached to the main unitframe."] = "El marco de %s tiene un punto de anclaje en conflicto. Obligar a los Buffs a unirse a la unidad principal."
 L["%s is attempting to share the Global Profile with you. Would you like to accept the request?"] = "%s quiere compartir el Perfil Global contigo. ¿Aceptas la petición?"
@@ -40,6 +41,7 @@ L["Auto Deposit"] = true
 L["Auto Scale"] = "Escalado Automático"
 L["Avoidance Breakdown"] = "Desglose de Evasión"
 L["Azerite Bar"] = "Barra de Azerita"
+L["Backpack"] = true
 L["Bag Bar"] = "Barra de las Bolsas"
 L["Bags"] = "Bolsas"
 L["Bags (Grow Down)"] = "Bolsas (Crecer hacia abajo)"

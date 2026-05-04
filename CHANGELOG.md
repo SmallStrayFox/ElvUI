@@ -1,3 +1,100 @@
+### Version 15.13 [ April 22nd 2026 ]
+*   Tooltip: UnitName not allowed when secret.
+*   MapInfo: GetUnitSpeed not allowed when secret.
+*   Unitframes: Auras source text can't be shortened when secret.
+*   Minimap: Rare error when profile is switching and ZoomReset happens.
+*   Datatext: Stat calculations are no longer allowed when secret.  Versatility, Critical, Mana Regen, Movement Speed, Attack Power, and Mastery all updated.
+*   Tags: Movement speed updated to use a secret-safe method. However "speed:yardspersec-moving", "speed:percent-moving", and "speed:percent-moving-raw" were removed on Retail.
+*   Unitframes: Shadow Priest additional mana bar not showing.
+*   Layout: Rare error when profile is switching involving ExtraActionBarHolder.
+*   Actionbars: Font outline issue causing some bars to not be shown.
+*   Skins: Damage meter skin updated to account for some changes by Blizzard.
+
+### Version 15.12 [ April 21st 2026 ]
+*   **Titan Reforged**
+    *   Editmode was added.
+*   **Nameplates**
+    *   Icons and Indicators set on the wrong level.
+    *   Castbar alpha values not handled.
+    *   Heal Prediction alpha values not handled.
+    *   Off tank color not working properly.
+*   **General**
+    *   Castbar Display Target option missing on some frames.
+    *   Unitframe Classsbar Additional Power toggle not working.
+    *   Font slug rendering toggle in general font settings. (Thanks Dack)
+    *   Chat would error when a player sends a message containing % under restrictions.
+
+### Version 15.11 [ April 6th 2026 ]
+*   **Nameplates**
+    *   Threat attempt to handle off tanks by using group roles without GUID.
+    *   Option to use Blizzard Auras instead of our filtering.
+    *   Reworked name-only to reduce overhead.
+    *   Removed some calls to handling the death of units to reduce overhead.
+    *   Faction changes handle a bit better.
+    *   Good Classification added under Threat to allow colors when in good threat.
+    *   Castbar source target working again (with class color).
+    *   Stacking was causing a FPS issue.
+    *   Castbar interrupt source class color again.
+*   **Chat**
+    *   Secret error with tab colors.
+    *   Secret error with voice chat display.
+    *   Attempt to fix invalid option in format.
+*   **Unitframe**
+    *   Private Auras were sometimes displayed wrong.
+    *   Private Aura click through option (uses size of one pixel for the anchor).
+    *   Additional power sometimes not working for Druids.
+    *   Classpower backdrops using more accurate color.
+    *   Stagger backdrop has a texture and color now.
+    *   Fake classpower added for Vengeance DH, Fire Mage, and Survival Hunters.
+    *   Resurrection icon should work again.
+*   **General**
+    *   Actionbar buttons not desaturating on cooldown.
+    *   Microbar safety check to prevent breaking in a rare case.
+    *   Encounter Journal skin error about OnClick.
+    *   Top Auras display the debuff type on border again.
+    *   Raid Utility has some buttons limited during combat.
+    *   Grid has a new Line Width option.
+
+### Version 15.10 [ March 24th 2026 ]
+*   Secret error in API file on line 1407.
+*   Custom Text error with Arena frames.
+*   Threat color tag causing an error.
+*   Translit tags will attempt to work but return regular names when secret.
+*   Compound unit token error involving tags.
+*   LibActionButton updated to handle the new hotfix. (Thanks Nevcairiel)
+*   Cooldown colors not updating properly on reload when swapping to a another class color.
+*   Tooltips broken by recent hotfix; in a rare case while secret, creature type may be displayed twice.
+*   Totem Tracker should work again under restrictions by new API blizzard provided.
+*   Castbar display target and time formatting working again.
+
+### Version 15.09 [ March 18th 2026 ]
+*   **Nameplates**
+    *   Faction change was not updating plates properly.
+    *   Classification colors to prioritize casters in dungeons. (Thanks cchen666)
+    *   Classification colors added an option to only use in instances. (Thanks fang2hou)
+    *   Error with collecting quest data. (Thanks Dack)
+*   **Auras**
+    *   Aura highlight to use the correct color settings under Unitframes > Colors > Aura Highlight.
+    *   Aurabars on classic variants now have the option to use Midnight filters.
+    *   Filters: Blocklist added for non-secret auras.
+    *   Filters: Block Permanent added. (Thanks Eltreum for the idea)
+*   **Skins**
+    *   Archaeology skin error when opening with zero progress. (Thanks Dack)
+    *   Generic Trait skin updates. (Thanks Dack)
+    *   Damage meter skin updated more.
+    *   Skill line unlocked alert skinned. (Thanks fang2hou)
+    *   Profession castbar disabled for now.
+*   **Misc**
+    *   PlayerBuffTimerManager secret error caused by our toolkit.
+    *   Loot and Actionbars were showing wrong profession quality type.
+    *   Alternative power bar showing percentage with too much precision.
+    *   Additional class power option for Priest Insanity and Shaman Maelstrom to disable showing the alternative mana bar.
+    *   Mage Icicle tracking is back as classbar.
+    *   Unitframe range fading should work better again. (Thanks Dack)
+    *   Tooltip new option Money Lines which will prevent errors with the Money Frame.
+    *   Interrupted color not displayed correctly.
+    *   Threat calls sometimes triggering secret errors.
+
 ### Version 15.08 [ March 3rd 2026 ]
 *   Datatext for Crests updated.
 *   Bag error resolved when using the new bags.

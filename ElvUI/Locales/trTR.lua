@@ -2,6 +2,7 @@
 local E = unpack(ElvUI)
 local L = E.Libs.ACL:NewLocale('ElvUI', 'trTR')
 
+L["Line Width:"] = true
 L[" |cff00ff00bound to |r"] = true
 L["%s frame has a conflicting anchor point. Forcing the Buffs to be attached to the main unitframe."] = "%s cercevesinin cakisan bir baglanti noktasi var. Guclendirmeler'i Ana cerceveye baglamaya zorluyor.'"
 L["%s is attempting to share the Global Profile with you. Would you like to accept the request?"] = true
@@ -40,6 +41,7 @@ L["Auto Deposit"] = true
 L["Auto Scale"] = "Oto-Olcekleme"
 L["Avoidance Breakdown"] = "Kacinma Dagilimi"
 L["Azerite Bar"] = "Azerite Cubugu"
+L["Backpack"] = true
 L["Bag Bar"] = "Canta Cubugu"
 L["Bags"] = "Cantalar"
 L["Bags (Grow Down)"] = "Cantalar (Asagi Buyumek)"
