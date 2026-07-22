@@ -1,10 +1,87 @@
+### Version 15.18 [ July 7th 2026 ]
+*   Nameplate issue involving GetNamePlateForUnit.
+*   Skinned edit mode settings frame dropdowns. (Thanks Daenarys)
+*   Fonts were missing shadows because of a Blizzard bug.
+*   Menus had it's mouseover highlight texture rotated incorrectly.
+*   Mastery Datatext causing an error in some cases.
+*   Mist: Interrupt outputs work again.
+
+### Version 15.17 [ June 16th 2026 ]
+*   **General**
+    *   Menu arrows converted to our style and colors. (Thanks Daenarys)
+    *   Game Menu ElvUI button moved above Logout. (Thanks Daenarys)
+    *   Titan: Actionbar hotkey not working properly. (Thanks Jettie)
+    *   oUF: Aura Skip adjustment to reduce calls when filtering an aura. (Thanks mjodheim)
+    *   oUF: Unitframe colors error because of bad values being sent to ColorGradient.
+    *   oUF: Aura system cleaned up to stop calling unneeded safe calls.
+    *   Tooltip short value on Retail works again.
+    *   Patch 12.0.7 support - the Important aura filter was removed by Blizzard.
+    *   Item level on inspect frame moved to the top right to avoid overlap with portrait.
+*   **Skins**
+    *   Retail Quest Log scrollbar adjusted. (Thanks Daenarys)
+    *   Retail Quest Map Border frame hidden. (Thanks Daenarys)
+    *   Transmog skin dropdown missed. (Thanks Daenarys)
+    *   Objective tracker collapse icons. (Thanks Daenarys)
+    *   New player experience scrollbar. (Thanks Daenarys)
+    *   Mist talent mask adjusted.
+    *   Mist old guild skin readded.
+    *   Damage meter skin updated.
+
+### Version 15.16 [ June 5th 2026 ]
+*   **Mist**
+    *   Transmog skin updated.
+    *   CatalogShop skin updated.
+    *   Actionbar autocast glow adjusted.
+    *   Actionbar flyouts fixed.
+    *   Spellbook flyout arrow fixed.
+    *   Nameplates having the wrong scale value.
+    *   Nameplate clickable range sliders added to options.
+    *   Bag buttons disappearing.
+    *   Pet battle chat works properly now (and shows up finally).
+    *   Font option overrides added for Quest fonts and fixed the Quest Text display getting stuck.
+*   **General**
+    *   Updated LibActionButton. (Thanks Nevcairiel)
+    *   Nameplate layers adjusted so the Castbar will be over health.
+    *   Reset Tutorial button in settings wasn't skinned properly.
+
+### Version 15.15 [ June 2nd 2026 ]
+*   Era: Nameplate highlight showing up weird.
+*   Inspect Itemlevel moved to top left to avoid overlap.
+*   Harronir race accounted for in the tooltip.
+*   Private Auras can be tested when using Display Frames or Show Auras.
+*   Private Auras sometimes on wrong frame (Thanks DreadMesh for initial help here, the recent change is still experimental).
+*   Haste Datatext error when mouseover during combat.
+*   Warrior Actionbar default paging adjusted.
+*   Skins: Macro frame was erroring during combat when editing or creating a new macro.
+*   Chat: Exclude some commands from being saved to editbox (outfit, m, and macro) as they can cause errors during combat from history.
+*   Mists: Initial support for Editmode in the new update.
+
+### Version 15.14 [ May 18th 2026 ]
+*   Unitframes: Additional class power not showing up.
+*   Datatext volume error when shift clicking.
+*   Datatext could error when quick switching.
+*   Aura Indicator for all totems updated (Classic, TBC, and Wrath).
+*   Movie and Cinematic dialogs skinned again.
+*   Setting some fonts was tainting a few areas.
+*   Nameplate PVP Role erroring from secrets.
+*   Item level erroring from secrets.
+*   Nameplate clickable area (hitrects) handled differently.
+*   Skinned the CDM Import and Dialog window.
+*   LibDispel: Emergency Salve for Hunters added.
+*   Protected tag [group:raid] from secret errors.
+*   Prefer vertex scaling with slugged fonts.
+*   Chat not showing linked achievements.
+*   Skinned missing Garrison tooltip.
+*   Power Prediction causing secret error.
+*   Private Auras would sometimes be on the wrong level.
+
 ### Version 15.13 [ April 22nd 2026 ]
 *   Tooltip: UnitName not allowed when secret.
 *   MapInfo: GetUnitSpeed not allowed when secret.
 *   Unitframes: Auras source text can't be shortened when secret.
 *   Minimap: Rare error when profile is switching and ZoomReset happens.
 *   Datatext: Stat calculations are no longer allowed when secret.  Versatility, Critical, Mana Regen, Movement Speed, Attack Power, and Mastery all updated.
-*   Tags: Movement speed updated to use a secret-safe method. However "speed:yardspersec-moving", "speed:percent-moving", and "speed:percent-moving-raw" were removed on Retail.
+*   Tags: Movement speed updated to use a secret-safe method. However [speed:yardspersec-moving], [speed:percent-moving], and [speed:percent-moving-raw] were removed on Retail.
 *   Unitframes: Shadow Priest additional mana bar not showing.
 *   Layout: Rare error when profile is switching involving ExtraActionBarHolder.
 *   Actionbars: Font outline issue causing some bars to not be shown.

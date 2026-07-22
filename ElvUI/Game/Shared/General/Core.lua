@@ -73,7 +73,6 @@ E.physicalWidth, E.physicalHeight = GetPhysicalScreenSize()
 E.screenWidth, E.screenHeight = GetScreenWidth(), GetScreenHeight()
 E.resolution = format('%dx%d', E.physicalWidth, E.physicalHeight)
 E.perfect = 768 / E.physicalHeight
-E.hasEditMode = E.Retail or E.TBC or E.Wrath
 E.allowRoles = E.Retail or E.TBC or E.Wrath or E.Mists or E.ClassicAnniv or E.ClassicAnnivHC or E.ClassicSOD
 E.NewSign = [[|TInterface\OptionsFrame\UI-OptionsFrame-NewFeatureIcon:14:14|t]]
 E.NewSignNoWhatsNew = [[|TInterface\OptionsFrame\UI-OptionsFrame-NewFeatureIcon:14:14:0:0|t]]
@@ -321,6 +320,21 @@ function E:UpdateColorTable(color, data)
 	return E:VerifyColorTable(color, true, true)
 end
 
+function E:ForceBorderColor(frame, r, g, b, a)
+	local colors = frame.forcedBorderColors or {}
+
+	if r then
+		colors[1], colors[2], colors[3], colors[4] = r, g, b, a
+	else
+		colors = nil
+	end
+
+	-- refrence when changed
+	if frame.forcedBorderColors ~= colors then
+		frame.forcedBorderColors = colors
+	end
+end
+
 function E:UpdateMedia(mediaType)
 	if not E.db.general or not E.private.general then return end
 
@@ -525,12 +539,8 @@ function E:UpdateBackdropColors()
 end
 
 function E:UpdateFontTemplates()
-	for text in pairs(E.texts) do
-		if text then
-			text:FontTemplate(text.font, text.fontSize, text.fontStyle, true)
-		else
-			E.texts[text] = nil
-		end
+	for fs, data in pairs(E.texts) do
+		fs:FontTemplate(data.font, data.fontSize, data.fontStyle, true)
 	end
 end
 
@@ -1786,6 +1796,17 @@ function E:UpdateAll(doUpdates)
 	end
 end
 
+function E:CreateFonts()
+	local big = E:GenerateFontFamily('ElvUIFontBig', E.Media.Fonts.Expressway, 15)
+	local normal = E:GenerateFontFamily('ElvUIFontNormal', E.Media.Fonts.Expressway, 13)
+	local small = E:GenerateFontFamily('ElvUIFontSmall', E.Media.Fonts.Expressway, 11)
+
+	local style = '' -- empty string is alpha 1
+	E:SetFontShadow(big, style, true)
+	E:SetFontShadow(normal, style, true)
+	E:SetFontShadow(small, style, true)
+end
+
 do
 	E.ObjectEventTable, E.ObjectEventFrame = {}, CreateFrame('Frame')
 	local eventFrame, eventTable = E.ObjectEventFrame, E.ObjectEventTable
@@ -2052,6 +2073,7 @@ function E:Initialize()
 	E.charSettings.RegisterCallback(E, 'OnProfileCopied', ReloadUI)
 	E.charSettings.RegisterCallback(E, 'OnProfileReset', 'OnPrivateProfileReset')
 
+	E:CreateFonts()
 	E:UpdateDB()
 	E:UIScale()
 	E:LoadStaticPopups()

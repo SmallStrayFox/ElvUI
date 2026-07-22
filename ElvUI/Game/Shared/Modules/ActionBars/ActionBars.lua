@@ -38,6 +38,7 @@ local SPELLS_PER_PAGE = SPELLS_PER_PAGE
 local TOOLTIP_UPDATE_TIME = TOOLTIP_UPDATE_TIME
 local NUM_ACTIONBAR_BUTTONS = NUM_ACTIONBAR_BUTTONS
 local CLICK_BINDING_NOT_AVAILABLE = CLICK_BINDING_NOT_AVAILABLE
+local FontStringScaleAnimationMode = Enum.FontStringScaleAnimationMode
 local BINDING_SET = Enum.BindingSet
 
 local IsHouseEditorActive = C_HouseEditor and C_HouseEditor.IsHouseEditorActive
@@ -147,34 +148,26 @@ function AB:HandleBackdropMover(bar, backdropSpacing)
 end
 
 function AB:HandleButtonAutoCast(bar, button)
-	local db = bar.db
-	if not db then return end
-
-	local buttonWidth = db.buttonSize
-	local buttonHeight = (db.keepSizeRatio and db.buttonSize) or db.buttonHeight
-
 	local autoCast = button.AutoCastOverlay or button.AutoCastable
-	if E.Retail then
-		autoCast:SetOutside(button, 3, 3)
-	elseif (E.TBC or E.Wrath) then
-		autoCast:SetOutside(button, 1, 1)
-	else
-		local autoCastWidth = (buttonWidth * 0.5) - (buttonWidth / 7.5)
-		local autoCastHeight = (buttonHeight * 0.5) - (buttonHeight / 7.5)
-		autoCast:SetOutside(button, autoCastWidth, autoCastHeight)
-	end
+	if not autoCast then return end
+
+	local offset = E.Retail and 3 or -3
+	autoCast:SetOutside(button, offset, offset)
 
 	local corners = autoCast.Corners
-	if corners then
-		local cornerWidth = E.Retail and ((buttonWidth * 0.5) - (buttonWidth / 2)) or ((buttonWidth * 0.5) - (buttonWidth / 7.5))
-		local cornerHeight = E.Retail and ((buttonWidth * 0.5) - (buttonWidth / 2)) or ((buttonHeight * 0.5) - (buttonHeight / 7.5))
-		corners:SetOutside(button, cornerWidth, cornerHeight)
-	end
+	if not corners then return end
+
+	local db = bar.db
+	local size = db and db.buttonSize or 32
+	local height = (db and db.keepSizeRatio and size) or (db and db.buttonHeight or 32)
+
+	local cornerWidth = E.Retail and 0 or ((size * 0.5) - (size / 7.5))
+	local cornerHeight = E.Retail and 0 or ((height * 0.5) - (height / 7.5))
+	corners:SetOutside(button, cornerWidth, cornerHeight)
 end
 
 function AB:HandleButton(bar, button, index, lastButton, lastColumnButton)
 	local db = bar.db
-
 	local numButtons = db.buttons
 	local buttonsPerRow = db.buttonsPerRow
 	local buttonWidth = db.buttonSize
@@ -756,7 +749,7 @@ function AB:UpdateButtonSettings(specific)
 		AB:UpdatePetBindings()
 		AB:UpdateStanceBindings() -- call after AdjustMaxStanceButtons
 
-		if E.Retail then
+		if E.Retail or E.Mists then
 			AB:UpdateExtraBindings()
 			AB:UpdateFlyoutButtons()
 
@@ -1011,18 +1004,6 @@ do
 	end
 end
 
-do -- these calls are tainted when accessed by ValidateActionBarTransition
-	local noops = { 'ClearAllPoints', 'SetPoint', 'SetScale', 'SetShown' }
-	function AB:SetNoopsi(frame)
-		if not frame then return end
-		for _, func in pairs(noops) do
-			if frame[func] ~= E.noop then
-				frame[func] = E.noop
-			end
-		end
-	end
-end
-
 do
 	local function BindOnEnter(button)
 		AB:BindUpdate(button, 'SPELL')
@@ -1210,6 +1191,14 @@ function AB:IconIntroTracker_Skin()
 	end
 end
 
+function AB:UnloadTalentFrame()
+	if not _G.PlayerTalentFrame then return end
+
+	_G.PlayerTalentFrame:UnregisterEvent('ACTIVE_TALENT_GROUP_CHANGED')
+
+	return true
+end
+
 do
 	local untaint = {
 		MultiBar5 = true,
@@ -1223,20 +1212,16 @@ do
 		OverrideActionBar = true,
 		MainMenuBar = true,
 		BagsBar = (E.TBC or E.Wrath) or nil,
-		MainActionBar = E.hasEditMode or nil,
-		[E.hasEditMode and 'StanceBar' or 'StanceBarFrame'] = true,
-		[E.hasEditMode and 'PetActionBar' or 'PetActionBarFrame'] = true,
-		[E.hasEditMode and 'PossessActionBar' or 'PossessBarFrame'] = true
+		MainActionBar = true,
+		StanceBar = true,
+		PetActionBar = true,
+		PossessActionBar = true
 	}
 
 	local untaintButtons = {
 		MultiCastActionButton = ((E.Wrath or E.Mists) and E.myclass ~= 'SHAMAN') or nil,
 		OverrideActionBarButton = E.Wrath or E.Mists or nil
 	}
-
-	if E.Wrath and _G.UIPARENT_MANAGED_FRAME_POSITIONS then
-		_G.UIPARENT_MANAGED_FRAME_POSITIONS.MultiCastActionBarFrame = nil
-	end
 
 	local settingsHider = CreateFrame('Frame')
 	settingsHider:SetScript('OnEvent', function(frame, event)
@@ -1290,18 +1275,10 @@ do
 
 	function AB:DisableBlizzard()
 		for name in next, untaint do
-			if _G.UIPARENT_MANAGED_FRAME_POSITIONS then
-				_G.UIPARENT_MANAGED_FRAME_POSITIONS[name] = nil
-			end
-
 			local frame = _G[name]
 			if frame then
 				frame:SetParent(E.HiddenFrame)
 				frame:UnregisterAllEvents()
-
-				if not E.hasEditMode then
-					AB:SetNoopsi(frame)
-				end
 			end
 		end
 
@@ -1323,31 +1300,21 @@ do
 		-- modified to fix a taint when closing the options while in combat
 		_G.SettingsPanel:SetScript('OnHide', AB.SettingsPanel_OnHide)
 
-		if E.hasEditMode then
-			_G.StatusTrackingBarManager:Kill()
-			_G.ActionBarController:RegisterEvent('UPDATE_EXTRA_ACTIONBAR') -- this is needed to let the ExtraActionBar show
+		_G.StatusTrackingBarManager:Kill()
+		_G.ActionBarController:RegisterEvent('UPDATE_EXTRA_ACTIONBAR') -- this is needed to let the ExtraActionBar show
 
-			-- lets only keep ExtraActionButtons in here
-			hooksecurefunc(_G.ActionBarButtonEventsFrame, 'RegisterFrame', AB.ButtonEventsRegisterFrame)
-			AB.ButtonEventsRegisterFrame()
+		-- lets only keep ExtraActionButtons in here
+		hooksecurefunc(_G.ActionBarButtonEventsFrame, 'RegisterFrame', AB.ButtonEventsRegisterFrame)
+		AB.ButtonEventsRegisterFrame()
 
-			-- crop the new spells being added to the actionbars
-			_G.IconIntroTracker:HookScript('OnEvent', AB.IconIntroTracker_Skin)
+		-- crop the new spells being added to the actionbars
+		_G.IconIntroTracker:HookScript('OnEvent', AB.IconIntroTracker_Skin)
 
-			-- dont reopen game menu and fix settings panel not being able to close during combat
-			_G.SettingsPanel.TransitionBackOpeningPanel = AB.SettingsPanel_TransitionBackOpeningPanel
+		-- dont reopen game menu and fix settings panel not being able to close during combat
+		_G.SettingsPanel.TransitionBackOpeningPanel = AB.SettingsPanel_TransitionBackOpeningPanel
 
-			-- change the text of the remove paging
-			hooksecurefunc(_G.SettingsPanel.Container.SettingsList.ScrollBox, 'Update', SettingsListScrollUpdate)
-		else
-			AB:SetNoopsi(_G.MainMenuBarArtFrame)
-			AB:SetNoopsi(_G.MainMenuBarArtFrameBackground)
-			_G.MainMenuBarArtFrame:UnregisterAllEvents()
-
-			-- this would taint along with the same path as the SetNoopers: ValidateActionBarTransition
-			_G.VerticalMultiBarsContainer:Size(10) -- dummy values so GetTop etc doesnt fail without replacing
-			AB:SetNoopsi(_G.VerticalMultiBarsContainer)
-		end
+		-- change the text of the remove paging
+		hooksecurefunc(_G.SettingsPanel.Container.SettingsList.ScrollBox, 'Update', SettingsListScrollUpdate)
 
 		for name in next, untaintButtons do
 			local index = 1
@@ -1362,14 +1329,8 @@ do
 			end
 		end
 
-		if E.Retail or E.Mists or E.Wrath then
-			if _G.PlayerTalentFrame then
-				_G.PlayerTalentFrame:UnregisterEvent('ACTIVE_TALENT_GROUP_CHANGED')
-			else
-				hooksecurefunc('TalentFrame_LoadUI', function()
-					_G.PlayerTalentFrame:UnregisterEvent('ACTIVE_TALENT_GROUP_CHANGED')
-				end)
-			end
+		if (E.Retail or E.Mists or E.Wrath) and not AB.UnloadTalentFrame() then
+			hooksecurefunc('TalentFrame_LoadUI', AB.UnloadTalentFrame)
 		end
 	end
 end
@@ -1382,10 +1343,12 @@ function AB:GetFont(name, size, outline)
 	if not outline then outline = AB.db.fontOutline end
 
 	if outline == 'NONE' then outline = '' end -- none isnt a real style
-	if E:CanFlagSlug(outline) then outline = outline..'SLUG' end
+
+	local slug = E:CanFlagSlug(outline)
+	if slug then outline = outline..'SLUG' end
 
 	local font = LSM:Fetch('font', name or AB.db.font)
-	return font, size or AB.db.fontSize, outline
+	return font, size or AB.db.fontSize, outline, slug
 end
 
 function AB:GetHotkeyConfig(db)
@@ -1396,8 +1359,8 @@ function AB:GetHotkeyConfig(db)
 	local color = db and db.useHotkeyColor and db.hotkeyColor or AB.db.fontColor
 	local show = not (db and not db.hotkeytext)
 
-	local font, size, flags = AB:GetFont(db and db.hotkeyFont, db and db.hotkeyFontSize, db and db.hotkeyFontOutline)
-	return font, size, flags, anchor, offsetX, offsetY, AB:GetTextJustify(anchor), { color.r or 1, color.g or 1, color.b or 1, color.a or 1 }, show
+	local font, size, flags, slug = AB:GetFont(db and db.hotkeyFont, db and db.hotkeyFontSize, db and db.hotkeyFontOutline)
+	return font, size, flags, slug, anchor, offsetX, offsetY, AB:GetTextJustify(anchor), { color.r or 1, color.g or 1, color.b or 1, color.a or 1 }, show
 end
 
 do
@@ -1431,7 +1394,7 @@ function AB:UpdateButtonConfig(barName, buttonName)
 
 	local hotkeyText = text.hotkey
 	if hotkeyText then
-		local font, size, flags, anchor, offsetX, offsetY, justify, color = AB:GetHotkeyConfig(db)
+		local font, size, flags, slug, anchor, offsetX, offsetY, justify, color = AB:GetHotkeyConfig(db)
 		hotkeyText.color = color
 		hotkeyText.justifyH = justify
 
@@ -1440,6 +1403,7 @@ function AB:UpdateButtonConfig(barName, buttonName)
 			fontText.font = font
 			fontText.size = size
 			fontText.flags = flags
+			fontText.slug = slug
 		end
 
 		local position = hotkeyText.position
@@ -1455,7 +1419,7 @@ function AB:UpdateButtonConfig(barName, buttonName)
 	if countText then
 		local fontText = countText.font
 		if fontText then
-			fontText.font, fontText.size, fontText.flags = AB:GetFont(db and db.countFont, db and db.countFontSize, db and db.countFontOutline)
+			fontText.font, fontText.size, fontText.flags, fontText.slug = AB:GetFont(db and db.countFont, db and db.countFontSize, db and db.countFontOutline)
 		end
 
 		local position = countText.position
@@ -1476,7 +1440,7 @@ function AB:UpdateButtonConfig(barName, buttonName)
 	if macroText then
 		local fontText = macroText.font
 		if fontText then
-			fontText.font, fontText.size, fontText.flags = AB:GetFont(db and db.macroFont, db and db.macroFontSize, db and db.macroFontOutline)
+			fontText.font, fontText.size, fontText.flags, fontText.slug = AB:GetFont(db and db.macroFont, db and db.macroFontSize, db and db.macroFontOutline)
 		end
 
 		local position = macroText.position
@@ -1550,17 +1514,22 @@ do
 		local hotkey = button.HotKey
 		if not hotkey then return end
 
-		local font, size, flags, anchor, offsetX, offsetY, justify, color, show = AB:GetHotkeyConfig(button:GetParent().db)
+		local font, size, flags, slug, anchor, offsetX, offsetY, justify, color, show = AB:GetHotkeyConfig(button:GetParent().db)
 
 		hotkey:SetShown(show)
 
 		local text = hotkey:GetText()
-		if text == _G.RANGE_INDICATOR then
+		local rangeIndicator = text == _G.RANGE_INDICATOR
+		if rangeIndicator then
 			hotkey:SetFont(stockFont, stockFontSize, stockFontOutline)
 			hotkey:SetTextColor(0.9, 0.9, 0.9)
 		elseif text then
 			hotkey:FontTemplate(font, size, flags)
 			hotkey:SetTextColor(unpack(color))
+		end
+
+		if hotkey.SetScaleAnimationMode then
+			hotkey:SetScaleAnimationMode((not rangeIndicator and slug) and FontStringScaleAnimationMode.Vertex or FontStringScaleAnimationMode.FontSize)
 		end
 
 		if not button.useMasque then
@@ -1868,6 +1837,12 @@ function AB:LAB_CooldownUpdate(button, start, duration, _, info)
 	end
 end
 
+function AB:LAB_UpdateTextElement(_, element, font, size, style, shadow)
+	local obj = E:GenerateFontObject('ElvUI_FontAB', font or E.media.normFont, size, style)
+	E:SetFontShadow(obj, style, shadow)
+	element:SetFontObject(obj)
+end
+
 function AB:PLAYER_ENTERING_WORLD(event, initLogin, isReload)
 	AB:AdjustMaxStanceButtons(event)
 
@@ -1974,12 +1949,15 @@ function AB:Initialize()
 	LAB.RegisterCallback(AB, 'OnChargeCreated', AB.LAB_ChargeCreated)
 	LAB.RegisterCallback(AB, 'OnCooldownUpdate', AB.LAB_CooldownUpdate)
 	LAB.RegisterCallback(AB, 'OnCooldownDone', AB.LAB_CooldownDone)
+	LAB.RegisterCallback(AB, 'OnUpdateTextElement', AB.LAB_UpdateTextElement)
 
 	AB.fadeParent = CreateFrame('Frame', 'Elv_ABFade', UIParent)
 	AB.fadeParent:SetAlpha(1 - (AB.db.globalFadeAlpha or 0))
 	AB.fadeParent:RegisterEvent('PLAYER_REGEN_DISABLED')
 	AB.fadeParent:RegisterEvent('PLAYER_REGEN_ENABLED')
 	AB.fadeParent:RegisterEvent('PLAYER_TARGET_CHANGED')
+	AB.fadeParent:RegisterEvent('UPDATE_POSSESS_BAR')
+	AB.fadeParent:RegisterEvent('UPDATE_OVERRIDE_ACTIONBAR')
 	AB.fadeParent:RegisterUnitEvent('UNIT_SPELLCAST_START', 'player')
 	AB.fadeParent:RegisterUnitEvent('UNIT_SPELLCAST_STOP', 'player')
 	AB.fadeParent:RegisterUnitEvent('UNIT_SPELLCAST_CHANNEL_START', 'player')
@@ -1995,8 +1973,6 @@ function AB:Initialize()
 		AB.fadeParent:RegisterUnitEvent('UNIT_SPELLCAST_EMPOWER_STOP', 'player')
 		AB.fadeParent:RegisterUnitEvent('UNIT_SPELLCAST_SUCCEEDED', 'player')
 		AB.fadeParent:RegisterEvent('PLAYER_MOUNT_DISPLAY_CHANGED')
-		AB.fadeParent:RegisterEvent('UPDATE_OVERRIDE_ACTIONBAR')
-		AB.fadeParent:RegisterEvent('UPDATE_POSSESS_BAR')
 		AB.fadeParent:RegisterEvent('PLAYER_CAN_GLIDE_CHANGED')
 	end
 

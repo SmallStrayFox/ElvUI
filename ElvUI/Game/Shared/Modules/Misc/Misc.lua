@@ -38,12 +38,12 @@ local RaidNotice_AddMessage = RaidNotice_AddMessage
 local RepairAllItems = RepairAllItems
 local StaticPopup_Hide = StaticPopup_Hide
 local StaticPopupSpecial_Hide = StaticPopupSpecial_Hide
-local UninviteUnit = UninviteUnit
 local UnitGUID = UnitGUID
 local UnitInRaid = UnitInRaid
 local UnitIsGroupLeader = UnitIsGroupLeader
 local UnitName = UnitName
 
+local UninviteUnit = C_PartyInfo.UninviteUnit or UninviteUnit
 local SendChatMessage = C_ChatInfo.SendChatMessage or SendChatMessage
 local GetNumFactions = C_Reputation.GetNumFactions or GetNumFactions
 local GetFactionInfo = C_Reputation.GetFactionDataByIndex or GetFactionInfo
@@ -57,6 +57,7 @@ local GetItemInfo = C_Item.GetItemInfo
 local IsAddOnLoaded = C_AddOns.IsAddOnLoaded
 local IsFriend = C_FriendList.IsFriend
 local SetWatchedFactionByID = C_Reputation.SetWatchedFactionByID
+local RaidWarningUtil_AddMessage = RaidWarningUtil and RaidWarningUtil.AddMessage
 
 local LE_GAME_ERR_GUILD_NOT_ENOUGH_MONEY = LE_GAME_ERR_GUILD_NOT_ENOUGH_MONEY
 local LE_GAME_ERR_NOT_ENOUGH_MONEY = LE_GAME_ERR_NOT_ENOUGH_MONEY
@@ -80,6 +81,14 @@ local function KillFeedback(frame)
 	local data = frame.Data
 	if data and data.RegisteredEvents then
 		wipe(data.RegisteredEvents)
+	end
+end
+
+function M:AddRaidNoticeMessage(noticeFrame, textString, colorInfo, displayTime)
+	if RaidWarningUtil_AddMessage then
+		RaidWarningUtil_AddMessage(textString, colorInfo, displayTime)
+	else
+		RaidNotice_AddMessage(noticeFrame, textString, colorInfo, displayTime)
 	end
 end
 
@@ -130,7 +139,7 @@ function M:COMBAT_LOG_EVENT_UNFILTERED()
 	end
 
 	local name, msg = destName or UNKNOWN
-	if E.locale == 'msMX' or E.locale == 'esES' or E.locale == 'ptBR' then -- name goes after
+	if E.locale == 'esMX' or E.locale == 'esES' or E.locale == 'ptBR' then -- name goes after
 		msg = format(INTERRUPT_MSG, spellID, spellName, name)
 	else
 		msg = format(INTERRUPT_MSG, name, spellID, spellName)
@@ -294,7 +303,7 @@ function M:PVPMessageEnhancement(_, msg)
 
 	local _, instanceType = IsInInstance()
 	if instanceType == 'pvp' or instanceType == 'arena' then
-		RaidNotice_AddMessage(_G.RaidBossEmoteFrame, msg, _G.ChatTypeInfo.RAID_BOSS_EMOTE)
+		M:AddRaidNoticeMessage(_G.RaidBossEmoteFrame, msg, _G.ChatTypeInfo.RAID_BOSS_EMOTE)
 	end
 end
 

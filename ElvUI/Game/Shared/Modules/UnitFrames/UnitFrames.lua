@@ -10,14 +10,14 @@ local _G = _G
 local hooksecurefunc = hooksecurefunc
 local wipe, type, unpack, assert, tostring = wipe, type, unpack, assert, tostring
 local huge, strfind, gsub, format, strjoin, strmatch = math.huge, strfind, gsub, format, strjoin, strmatch
-local pcall, min, next, pairs, ipairs, tinsert, strsub = pcall, min, next, pairs, ipairs, tinsert, strsub
+local min, next, pairs, ipairs, tinsert, strsub = min, next, pairs, ipairs, tinsert, strsub
 
 local CreateColor = CreateColor
 local CreateFrame = CreateFrame
 local GameTooltip = GameTooltip
 local GetInstanceInfo = GetInstanceInfo
 local GetInventoryItemLink = GetInventoryItemLink
-local GetInventorySlotInfo = GetInventorySlotInfo
+local GetInventorySlotInfo = C_PaperDollInfo and C_PaperDollInfo.GetInventorySlotInfo or GetInventorySlotInfo
 local IsInInstance = IsInInstance
 local PlaySound = PlaySound
 local RegisterStateDriver = RegisterStateDriver
@@ -35,6 +35,7 @@ local CompactRaidFrameManager_SetSetting = CompactRaidFrameManager_SetSetting
 
 local IsAddOnLoaded = C_AddOns.IsAddOnLoaded
 local IsReplacingUnit = IsReplacingUnit or C_PlayerInteractionManager.IsReplacingUnit
+local GetNamePlateForUnit = C_NamePlate.GetNamePlateForUnit
 
 local SELECT_AGGRO = SOUNDKIT.IG_CREATURE_AGGRO_SELECT
 local SELECT_NPC = SOUNDKIT.IG_CHARACTER_NPC_SELECT
@@ -673,7 +674,7 @@ function UF:Configure_PrivateAuras(frame)
 	if db and db.enable then
 		element:SetFrameLevel(frame.RaisedElementParent.PrivateAurasLevel)
 		element:ClearAllPoints()
-		element:Point(E.InversePoints[db.parent.point], frame, db.parent.point, db.parent.offsetX, db.parent.offsetY)
+		element:Point(db.parent.invertAnchor and E.InversePoints[db.parent.point] or db.parent.anchorPoint, frame, db.parent.point, db.parent.offsetX, db.parent.offsetY)
 		element:Size(db.icon.size)
 
 		PA:SetupAuras(element)
@@ -747,7 +748,7 @@ do -- IDs maintained in Difficulty Datatext
 			fader:SetOption('InstanceDifficulty', HandleDifficulties(fader, db))
 
 			fader:ClearTimers()
-			fader.configTimer = E:ScheduleTimer(fader.ForceUpdate, 0.25, fader, true)
+			fader.configTimer = E:ScheduleTimer(fader.ForceUpdate, 0.25, fader)
 		elseif frame:IsElementEnabled('Fader') then
 			frame:DisableElement('Fader')
 
@@ -1555,8 +1556,8 @@ end
 do
 	local function EventlessUpdate(frame, elapsed)
 		local unit = frame.__eventless and frame.unit
-		local ok, guid = pcall(UnitGUID, unit)
-		if not ok or not guid then return end
+		local guid = UnitGUID(unit)
+		if not guid then return end
 
 		if E:IsSecretValue(guid) then
 			local frequency = frame.elapsed or 0
@@ -1622,7 +1623,6 @@ do
 	local SetFrameUp = {}
 	local SetFrameUnit = {}
 	local SetFrameHidden = {}
-	local NameplateHooked = {}
 	local DisabledElements = {}
 	local AllowedFuncs = {
 		[_G.DefaultCompactUnitFrameSetup] = true
@@ -1663,27 +1663,13 @@ do
 		end
 	end
 
-	function UF:DisableBlizzard_DisableFrame(frame, isNamePlate)
+	function UF:DisableBlizzard_DisableFrame(frame, which)
 		frame:UnregisterAllEvents()
 
-		if isNamePlate then
-			local aurasFrame = E.Retail and frame.AurasFrame
-			if aurasFrame then
-				if NP.db.useBlizzardAuras then
-					frame:RegisterUnitEvent('UNIT_AURA', frame.unit)
-				end
-
-				if not NameplateHooked[frame] then
-					NameplateHooked[frame] = true
-
-					hooksecurefunc(aurasFrame, 'RefreshList', NP.BlizzardPlate_RefreshList)
-					hooksecurefunc(aurasFrame, 'RefreshAuras', NP.BlizzardPlate_RefreshAuras)
-				end
-			end
-
-			pcall(frame.SetAlpha, frame, 0)
+		if which == 2 then -- nameplate
+			frame:SetAlpha(0)
 		else
-			pcall(frame.Hide, frame)
+			frame:Hide()
 		end
 
 		tinsert(DisabledElements, (frame.HealthBarsContainer and frame.HealthBarsContainer.healthBar) or nil)
@@ -1718,37 +1704,6 @@ do
 
 			hooksecurefunc(frame, 'Show', frame.Hide)
 			hooksecurefunc(frame, 'SetShown', FrameShown)
-		end
-	end
-
-	do
-		local locked -- TODO: remove this hack once we can adjust hitrects ourselves, coming in a later build
-		local function LockedAlpha(blizzPlate)
-			if locked or blizzPlate:IsForbidden() then return end
-
-			locked = true
-			blizzPlate:SetAlpha(0)
-			locked = false
-		end
-
-		local hooked = {}
-		function ElvUF:DisableBlizzardNamePlate(frame)
-			if (not frame or frame:IsForbidden()) or (not E.private.nameplates.enable) then return end
-
-			local plate = frame.UnitFrame
-			if not plate then return end
-
-			if E.Retail then
-				if not hooked[plate] then
-					hooksecurefunc(plate, 'SetAlpha', LockedAlpha)
-
-					hooked[plate] = true
-				end
-
-				UF:DisableBlizzard_DisableFrame(plate, true)
-			else
-				UF:DisableBlizzard_HideFrame(plate, '^NamePlate%d+%.UnitFrame$')
-			end
 		end
 	end
 
@@ -1814,7 +1769,12 @@ do
 	local MAX_BOSS_FRAMES = 5
 
 	local handledUnits = {}
-	local lockedFrames = {}
+	local handledPlates = {}
+	local disabledBoss = false
+	local disabledParty = false
+	local disabledArena = false
+	local lockedParent = {}
+	local lockedAlpha = {}
 
 	-- lock Boss, Party, and Arena
 	local function LockParent(frame, parent)
@@ -1823,26 +1783,54 @@ do
 		end
 	end
 
-	local function HideFrame(frame, doNotReparent)
+	-- normally, we want to reparent but this can break Blizzard Auras on nameplates
+	local function LockAlpha(frame, alpha)
+		if not frame:IsForbidden() and alpha ~= 0 then
+			frame:SetAlpha(0)
+		end
+	end
+
+	-- which is used for sepcific handling
+	-- true: do not reparent, 1: lock parent, 2: retail nameplate (required this way specifically for Blizzard Auras)
+	local function HideFrame(frame, which)
 		if not frame then return end
 
-		local lockParent = doNotReparent == 1
-		if lockParent or not doNotReparent then
+		UF:DisableBlizzard_DisableFrame(frame, which) -- keep this over BlizzardPlate_HookAuras
+
+		local lockParent = which == 1
+		if lockParent or not which then
 			frame:SetParent(E.HiddenFrame)
 
-			if lockParent and not lockedFrames[frame] then
+			if lockParent and not lockedParent[frame] then
 				hooksecurefunc(frame, 'SetParent', LockParent)
-				lockedFrames[frame] = true
+				lockedParent[frame] = true
 			end
 		end
 
-		UF:DisableBlizzard_DisableFrame(frame)
+		local lockAlpha = which == 2
+		if lockAlpha and not lockedAlpha[frame] then
+			NP:BlizzardPlate_HookAuras(frame) -- setup Blizzard Auras
+
+			hooksecurefunc(frame, 'SetAlpha', LockAlpha)
+
+			lockedAlpha[frame] = true
+		end
 	end
 
 	function ElvUF:DisableBlizzard(unit)
 		if not unit then return end
 
-		if E.private.unitframe.enable and not handledUnits[unit] then
+		if strmatch(unit, 'nameplate%d+$') then
+			if E.private.nameplates.enable then
+				local frame = GetNamePlateForUnit(unit)
+				local plate = frame and frame.UnitFrame
+				if plate and not handledPlates[plate] then
+					handledPlates[plate] = true
+
+					HideFrame(plate, E.Retail and 2 or 1)
+				end
+			end
+		elseif E.private.unitframe.enable and not handledUnits[unit] then
 			handledUnits[unit] = true
 
 			local disable = E.private.unitframe.disabledBlizzardFrames
@@ -1866,17 +1854,9 @@ do
 					end
 				end
 
-				if E.hasEditMode then
-					if disable.castbar then
-						HideFrame(_G.PlayerCastingBarFrame)
-						HideFrame(_G.PetCastingBarFrame)
-					end
-				elseif disable.castbar then
-					CastingBarFrame_SetUnit(_G.CastingBarFrame)
-					CastingBarFrame_SetUnit(_G.PetCastingBarFrame)
-				else
-					CastingBarFrame_OnLoad(_G.CastingBarFrame, 'player', true, false)
-					PetCastingBarFrame_OnLoad(_G.PetCastingBarFrame)
+				if disable.castbar then
+					HideFrame(_G.PlayerCastingBarFrame)
+					HideFrame(_G.PetCastingBarFrame)
 				end
 			elseif disable.player and unit == 'pet' then
 				HideFrame(_G.PetFrame)
@@ -1888,18 +1868,17 @@ do
 				HideFrame(_G.TargetofFocusFrame)
 			elseif disable.target and unit == 'targettarget' then
 				HideFrame(_G.TargetFrameToT)
-			elseif disable.boss and strmatch(unit, 'boss%d?$') then
+			elseif not disabledBoss and disable.boss and strmatch(unit, 'boss%d*$') then
+				disabledBoss = true
+
 				HideFrame(_G.BossTargetFrameContainer, 1)
 
-				local id = strmatch(unit, 'boss(%d)')
-				if id then
-					HideFrame(_G['Boss'..id..'TargetFrame'], true)
-				else
-					for i = 1, MAX_BOSS_FRAMES do
-						HideFrame(_G['Boss'..i..'TargetFrame'], true)
-					end
+				for i = 1, MAX_BOSS_FRAMES do
+					HideFrame(_G['Boss'..i..'TargetFrame'], true)
 				end
-			elseif disable.party and strmatch(unit, 'party%d?$') then
+			elseif not disabledParty and disable.party and strmatch(unit, 'party%d*$') then
+				disabledParty = true
+
 				local frame = _G.PartyFrame
 				if frame then -- Retail
 					HideFrame(frame, 1)
@@ -1911,22 +1890,35 @@ do
 					HideFrame(_G.PartyMemberBackground)
 				end
 
-				local id = strmatch(unit, 'party(%d)')
-				if id then
-					HideFrame(_G['PartyMemberFrame'..id])
-					HideFrame(_G['CompactPartyFrameMember'..id])
-				else
-					for i = 1, MAX_PARTY do
-						HideFrame(_G['PartyMemberFrame'..i])
-						HideFrame(_G['CompactPartyFrameMember'..i])
-					end
+				for i = 1, MAX_PARTY do
+					HideFrame(_G['PartyMemberFrame'..i])
+					HideFrame(_G['CompactPartyFrameMember'..i])
 				end
-			elseif disable.arena and strmatch(unit, 'arena%d?$') then
-				if _G.CompactArenaFrame then -- Retail
-					HideFrame(_G.CompactArenaFrame, 1)
+			elseif not disabledArena and disable.arena and strmatch(unit, 'arena%d*$') then
+				disabledArena = true
 
-					for _, frame in next, _G.CompactArenaFrame.memberUnitFrames do
-						HideFrame(frame, true)
+				local compactArena = _G.CompactArenaFrame
+				if compactArena then -- Retail
+					HideFrame(compactArena, 1)
+
+					local compactUnitframes = compactArena.memberUnitFrames
+					if compactUnitframes then
+						for _, frame in next, compactUnitframes do
+							HideFrame(frame, true)
+						end
+					end
+
+					-- Old Arena Frames, they're still used for flag carriers etc in battlegrounds
+					local arenaContainer = _G.ArenaEnemyMatchFramesContainer
+					if arenaContainer then
+						HideFrame(arenaContainer)
+
+						local arenaUnitframes = arenaContainer.UnitFrames
+						if arenaUnitframes then
+							for _, frame in next, arenaUnitframes do
+								HideFrame(frame, true)
+							end
+						end
 					end
 				elseif _G.ArenaEnemyFrames then
 					_G.ArenaEnemyFrames:UnregisterAllEvents()
@@ -1937,20 +1929,15 @@ do
 					-- reference on oUF and clear the global frame reference, to fix ClearAllPoints taint
 					ElvUF.ArenaEnemyFrames = _G.ArenaEnemyFrames
 					ElvUF.ArenaPrepFrames = _G.ArenaPrepFrames
+
 					_G.ArenaEnemyFrames = nil
 					_G.ArenaPrepFrames = nil
 				end
 
 				-- actually handle the sub frames now
-				local id = strmatch(unit, 'arena(%d)')
-				if id then
-					HideFrame(_G['ArenaEnemyMatchFrame'..id], true)
-					HideFrame(_G['ArenaEnemyPrepFrame'..id], true)
-				else
-					for i = 1, MAX_ARENA_ENEMIES do
-						HideFrame(_G['ArenaEnemyMatchFrame'..i], true)
-						HideFrame(_G['ArenaEnemyPrepFrame'..i], true)
-					end
+				for i = 1, MAX_ARENA_ENEMIES do
+					HideFrame(_G['ArenaEnemyMatchFrame'..i], true)
+					HideFrame(_G['ArenaEnemyPrepFrame'..i], true)
 				end
 			end
 		end
@@ -2221,7 +2208,7 @@ do -- Clique support for registering clicks
 end
 
 function UF:UpdateAllElements(event)
-	if self.PrivateAuras and (event == 'OnShow' or event == 'PLAYER_ENTERING_WORLD') then
+	if self.PrivateAuras and event == 'OnAttributeChanged' then
 		UF:Configure_PrivateAuras(self)
 	end
 end
@@ -2282,12 +2269,7 @@ function UF:Initialize()
 
 	UF:RegisterEvent('SPELLS_CHANGED', 'UpdateRangeSpells')
 	UF:RegisterEvent('CHARACTER_POINTS_CHANGED', 'UpdateRangeSpells')
-
-	if E.hasEditMode then
-		UF:RegisterEvent('LEARNED_SPELL_IN_SKILL_LINE', 'UpdateRangeSpells')
-	else
-		UF:RegisterEvent('LEARNED_SPELL_IN_TAB', 'UpdateRangeSpells')
-	end
+	UF:RegisterEvent('LEARNED_SPELL_IN_SKILL_LINE', 'UpdateRangeSpells')
 
 	if E.Retail or E.Wrath or E.Mists then
 		UF:RegisterEvent('PLAYER_TALENT_UPDATE', 'UpdateRangeSpells')

@@ -3,7 +3,7 @@ local A = E:GetModule('Auras')
 local LSM = E.Libs.LSM
 
 local _G = _G
-local next, ceil, pcall = next, ceil, pcall
+local next, ceil = next, ceil
 local strmatch, tonumber = strmatch, tonumber
 
 local GetAuraDispelTypeColor = C_UnitAuras.GetAuraDispelTypeColor
@@ -276,8 +276,8 @@ end
 
 function A:UpdateAura(button, index)
 	local unitToken = button.header:GetAttribute('unit')
-	local success, data = pcall(GetAuraDataByIndex, unitToken, index, button.filter)
-	if not success or not data then return end
+	local data = GetAuraDataByIndex(unitToken, index, button.filter)
+	if not data then return end
 
 	local icon = data.icon
 	local duration = data.duration
@@ -604,11 +604,20 @@ function A:LoopChildren(header, key, func, ...)
 	end
 end
 
+function A:LoopIndex(header, key, count, func, ...)
+	for index = 1, count do
+		local child = header:GetAttribute(key..index)
+		if child then
+			func(header, child, index, ...)
+		end
+	end
+end
+
 function A:ForEachChild(func, ...)
 	if not func then return end
 
 	A:LoopChildren(self, 'child', func, ...)
-	A:LoopChildren(self, 'tempEnchant', func, ...)
+	A:LoopIndex(self, 'tempEnchant', 3, func, ...)
 end
 
 function A:CreateAuraHeader(filter)
@@ -671,14 +680,6 @@ function A:Initialize()
 
 		if _G.DebuffFrame then
 			_G.DebuffFrame:Kill()
-		end
-
-		if E.Mists or E.Classic then
-			_G.TemporaryEnchantFrame:Kill()
-		end
-
-		if E.Mists then
-			_G.ConsolidatedBuffs:Kill()
 		end
 	end
 

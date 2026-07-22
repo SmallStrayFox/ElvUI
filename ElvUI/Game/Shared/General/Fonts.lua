@@ -7,6 +7,8 @@ local strsub = strsub
 local tinsert = tinsert
 local strmatch = strmatch
 
+local FontStringScaleAnimationMode = Enum.FontStringScaleAnimationMode
+
 local FontMap = {
 	worldzone		= { objects = { _G.ZoneTextFont, _G.WorldMapTextFont } },
 	worldsubzone	= { object = _G.SubZoneTextFont },
@@ -25,10 +27,16 @@ local FontMap = {
 	end }
 }
 
+local IgnoreSlug = {
+	-- this will break the `instantQuestText` and prevent the text from rendering correctly
+	[_G.QuestFont] = E.Mists or E.TBC -- on Mop at least
+}
+
+FontMap.questtext		= { object = _G.QuestFont }
+FontMap.questtitle		= { object = _G.QuestTitleFont }
+FontMap.questsmall		= { object = _G.QuestFontNormalSmall }
+
 if E.Retail then
-	FontMap.questtext		= { object = _G.QuestFont }
-	FontMap.questtitle		= { object = _G.QuestTitleFont }
-	FontMap.questsmall		= { object = _G.QuestFontNormalSmall }
 	FontMap.talkingtitle	= { object = _G.TalkingHeadFrame.NameFrame.Name }
 	FontMap.talkingtext		= { object = _G.TalkingHeadFrame.TextFrame.Text }
 	FontMap.objective = { objects = { _G.ObjectiveFont, _G.ObjectiveTrackerLineFont, _G.ObjectiveTrackerHeaderFont } }
@@ -60,10 +68,16 @@ function E:SetFont(obj, font, size, style, sR, sG, sB, sA, sX, sY, r, g, b, a)
 	if not obj then return end
 
 	if style == 'NONE' or not style then style = '' end
-	if E:CanFlagSlug(style) then style = style..'SLUG' end -- handle before shadow
+
+	local slug = E:CanFlagSlug(style) and not IgnoreSlug[obj]
+	if slug then style = style..'SLUG' end -- handle before shadow
 
 	local shadow = strsub(style, 0, 6) == 'SHADOW'
 	if shadow then style = strsub(style, 7) end -- shadow isnt a real style
+
+	if obj.SetScaleAnimationMode then
+		obj:SetScaleAnimationMode(slug and FontStringScaleAnimationMode.Vertex or FontStringScaleAnimationMode.FontSize)
+	end
 
 	obj:SetFont(font, size, style)
 	obj:SetShadowColor(sR or 0, sG or 0, sB or 0, sA or (shadow and (style == '' and 1 or 0.6)) or 0)
@@ -148,10 +162,11 @@ function E:UpdateBlizzardFonts()
 		E:MapFont(FontMap.worldsubzone,				NORMAL, (blizz and 24) or unscale or huge, outline)
 		E:MapFont(FontMap.worldzone,				NORMAL, (blizz and 25) or unscale or mega, outline)
 
+		E:MapFont(FontMap.questsmall,			NORMAL, (blizz and 12) or unscale or medium, 'NONE')
+		E:MapFont(FontMap.questtext,			NORMAL, (blizz and 13) or unscale or medium, 'NONE')
+		E:MapFont(FontMap.questtitle,			NORMAL, (blizz and 18) or unscale or big, 'NONE')
+
 		if E.Retail then
-			E:MapFont(FontMap.questsmall,			NORMAL, (blizz and 12) or unscale or medium, 'NONE')
-			E:MapFont(FontMap.questtext,			NORMAL, (blizz and 13) or unscale or medium, 'NONE')
-			E:MapFont(FontMap.questtitle,			NORMAL, (blizz and 18) or unscale or big, 'NONE')
 			E:MapFont(FontMap.objective,			NORMAL, (blizz and 12) or unscale or size, 'SHADOW')
 			E:MapFont(FontMap.talkingtext,			NORMAL, (blizz and 16) or unscale or big, 'SHADOW')
 			E:MapFont(FontMap.talkingtitle,			NORMAL, (blizz and 22) or unscale or large, outline)

@@ -12,7 +12,7 @@ local strlower, strsub, strlen, strupper, strtrim, strmatch = strlower, strsub, 
 local tostring, tinsert, tremove, tconcat = tostring, tinsert, tremove, table.concat
 
 local Ambiguate = Ambiguate
-local BetterDate = BetterDate
+local BetterDate = TimeUtil and TimeUtil.BetterDate or BetterDate
 local BNGetNumFriendInvites = BNGetNumFriendInvites
 local BNGetNumFriends = BNGetNumFriends
 local CreateFrame = CreateFrame
@@ -178,6 +178,12 @@ local historyTypes = { -- most of these events are set in FindURL_Events, this i
 	CHAT_MSG_OFFICER		= 'OFFICER', -- only used for alerts, not in FindURL_Events as this is a protected channel
 	CHAT_MSG_EMOTE			= 'EMOTE' -- this never worked, check it sometime
 }
+
+local ExcludeSecureCmd = { -- Blizzard forgot to add into IsSecureCmd
+	['/outfit'] = true, -- transmog swap
+	['/m'] = true,		-- macro window
+	['/macro'] = true	-- macro window
+} -- these break something in combat if used by the history chat
 
 do
 	local accessIndex = 1
@@ -631,7 +637,7 @@ function CH:ChatFrame_OnMouseScroll(delta)
 
 		if CH.db.scrollDownInterval ~= 0 then
 			if self.ScrollTimer then
-				CH:CancelTimer(self.ScrollTimer, true)
+				CH:CancelTimer(self.ScrollTimer)
 			end
 
 			self.ScrollTimer = CH:ScheduleTimer('ScrollToBottom', CH.db.scrollDownInterval, self)
@@ -944,11 +950,13 @@ function CH:StyleChat(frame)
 	frame:SetMaxLines(CH.db.maxLines)
 	frame:SetFading(CH.db.fade)
 
+	if tab.Text then
+		tab:SetScript('OnUpdate', CH.Tab_OnUpdate)
+	end
+
 	if not IsCombatLog(frame) then -- setting this script to log is problematic on retail
 		tab:SetScript('OnClick', CH.Tab_OnClick)
 	end
-
-	tab.Text:FontTemplate(LSM:Fetch('font', CH.db.tabFont), CH.db.tabFontSize, CH.db.tabFontOutline)
 
 	if frame == _G.GeneralDockManager.primary then
 		local GMChatFrame = _G.GMChatFrame
@@ -1643,7 +1651,10 @@ E.valueColorUpdateFuncs.Chat = CH.UpdateChatTabColors
 function CH:ScrollToBottom(frame)
 	frame:ScrollToBottom()
 
-	CH:CancelTimer(frame.ScrollTimer, true)
+	if frame.ScrollTimer then
+		CH:CancelTimer(frame.ScrollTimer)
+		frame.ScrollTimer = nil
+	end
 end
 
 function CH:PrintURL(url)
@@ -1698,9 +1709,11 @@ function CH:SetChatEditBoxMessage(message)
 	if not editBoxShown then
 		_G.ChatEdit_ActivateChat(ChatFrameEditBox)
 	end
+
 	if editBoxText and editBoxText ~= '' then
 		ChatFrameEditBox:SetText('')
 	end
+
 	ChatFrameEditBox:Insert(message)
 	ChatFrameEditBox:HighlightText()
 end
@@ -2178,6 +2191,7 @@ function CH:MessageFormatter(frame, info, chatType, chatGroup, chatTarget, chann
 
 	local header, body = _G['CHAT_'..chatType..'_GET']
 	local sender = (not bossMonster and playerLink) or arg2
+	local specialType = bossMonster or (chatType == 'PET_BATTLE_INFO' or chatType == 'PET_BATTLE_COMBAT_LOG')
 	if usingDifferentLanguage then
 		body = format(header..'[%s] %s', pflag..sender, arg3, message) -- arg3 is language
 	elseif chatType == 'GUILD_ITEM_LOOTED' then
@@ -2185,18 +2199,17 @@ function CH:MessageFormatter(frame, info, chatType, chatGroup, chatTarget, chann
 	elseif chatType == 'TEXT_EMOTE' then
 		local classLink = realm and playerLink and not isProtected and (info.colorNameByClass and gsub(playerLink, '(|h|c.-)|r|h$','%1-'..realm..'|r|h') or gsub(playerLink, '(|h.-)|h$','%1-'..realm..'|h'))
 		body = (classLink and gsub(message, arg2..'%-'..realm, pflag..classLink, 1)) or ((E:NotSecretValue(arg2) and arg2 ~= sender) and gsub(message, arg2, sender, 1)) or message
-	elseif bossMonster then -- may contain special formatting
+	elseif specialType then -- contains special formatting
 		body = format(header..message, pflag..sender)
 	else -- ignore special characters from players
 		body = format(header..'%s', pflag..sender, message)
 	end
 
-	-- Add Channel
-	if channelLength > 0 then
+	if not specialType and (channelLength > 0) then -- Add Channel
 		body = '|Hchannel:channel:'..arg8..'|h['..ResolvePrefixedChannelName(arg4)..']|h '..body
 	end
 
-	if not isProtected and (chatType ~= 'EMOTE' and chatType ~= 'TEXT_EMOTE') and (CH.db.shortChannels or CH.db.hideChannels) then
+	if not specialType and not isProtected and (chatType ~= 'EMOTE' and chatType ~= 'TEXT_EMOTE') and (CH.db.shortChannels or CH.db.hideChannels) then
 		body = CH:HandleShortChannels(body, CH.db.hideChannels)
 	end
 
@@ -2659,6 +2672,7 @@ function CH:SetupChat()
 
 			if not chat.scriptsSet then
 				if allowHooks then
+					chat:UnregisterEvent('SETTINGS_LOADED') -- taints: preventing linking achievements
 					chat:SetScript('OnEvent', FloatingChatFrameOnEvent)
 				end
 
@@ -2864,7 +2878,7 @@ function CH:ChatEdit_AddHistory(editbox, line)
 	if not msg or strlen(msg) <= 0 then return end
 
 	local cmd = strmatch(msg, '^/%w+')
-	if cmd and IsSecureCmd(cmd) then return end -- block secure commands
+	if cmd and (IsSecureCmd(cmd) or ExcludeSecureCmd[cmd]) then return end -- block secure commands
 
 	for index, text in pairs(lines) do
 		if text == msg then
@@ -3958,6 +3972,14 @@ function CH:Tab_OnClick(button)
 	PlaySound(SOUND_U_CHAT_SCROLL_BUTTON)
 end
 
+function CH:Tab_OnUpdate(elapsed)
+	self.lastUpdate = (self.lastUpdate or 0) + elapsed
+
+	if self.lastUpdate > 0.1 and self.Text:GetFontObject() == _G.GameFontNormalSmall then
+		self.Text:FontTemplate(LSM:Fetch('font', CH.db.tabFont), CH.db.tabFontSize, CH.db.tabFontOutline)
+	end
+end
+
 do
 	local closeButtons = {
 		[_G.CLOSE_CHAT_CONVERSATION_WINDOW] = true,
@@ -3978,6 +4000,18 @@ do
 			elseif button.func == _G.FCF_Close then
 				button.func = CH.FCF_Close
 			end
+		end
+	end
+end
+
+function CH:PetBattleFrame_Display()
+	_G.RemoveFrameLock('PETBATTLES')
+
+	-- we want to display the pet battle tab now since it is faded initially without mousing over
+	for _, frameName in ipairs(_G.CHAT_FRAMES) do
+		local chat = _G[frameName]
+		if (chat and chat.isTemporary) and (not chat.hasBeenFaded and chat.chatType == 'PET_BATTLE_COMBAT_LOG') and not chat:IsShown() then
+			_G.FCF_FadeInChatFrame(chat)
 		end
 	end
 end
@@ -4010,6 +4044,8 @@ function CH:Initialize()
 	CH:UpdateEditboxAnchors()
 	CH:HandleChatVoiceIcons()
 
+	CH:SecureHook(_G.EditModeManagerFrame, 'UpdateLayoutInfo', 'ResnapDock')
+
 	if _G.ChatFrameUtil and _G.ChatFrameUtil.ActivateChat then
 		CH:SecureHook(_G.ChatFrameUtil, 'ActivateChat', 'ChatEdit_ActivateChat')
 		CH:SecureHook(_G.ChatFrameUtil, 'DeactivateChat', 'ChatEdit_DeactivateChat')
@@ -4023,16 +4059,16 @@ function CH:Initialize()
 	CH:SecureHook('FCFTab_UpdateColors')
 	CH:SecureHook('FCFDock_SelectWindow')
 	CH:SecureHook('FCFDock_ScrollToSelectedTab')
-	CH:SecureHook('FCF_SetWindowAlpha')
-	CH:SecureHook('FCF_SetButtonSide', 'PositionButtonFrame')
+	CH:SecureHook('FCFDockOverflowButton_UpdatePulseState')
 	CH:SecureHook('FCF_Close', 'PostChatClose')
 	CH:SecureHook('FCF_DockFrame', 'SnappingChanged')
 	CH:SecureHook('FCF_ResetChatWindows', 'ClearSnapping')
 	CH:SecureHook('FCF_SavePositionAndDimensions', 'SnappingChanged')
+	CH:SecureHook('FCF_SetButtonSide', 'PositionButtonFrame')
 	CH:SecureHook('FCF_SetChatWindowFontSize', 'SetChatFont')
+	CH:SecureHook('FCF_SetWindowAlpha')
 	CH:SecureHook('FCF_UnDockFrame', 'SnappingChanged')
 	CH:SecureHook('RedockChatWindows', 'ClearSnapping')
-	CH:SecureHook('FCFDockOverflowButton_UpdatePulseState')
 	CH:SecureHook('UIDropDownMenu_AddButton')
 	CH:SecureHook('GetPlayerInfoByGUID')
 
@@ -4050,10 +4086,6 @@ function CH:Initialize()
 	CH:RegisterEvent('PET_BATTLE_CLOSE')
 	CH:RegisterEvent('CVAR_UPDATE')
 
-	if E.hasEditMode then
-		CH:SecureHook(_G.EditModeManagerFrame, 'UpdateLayoutInfo', 'ResnapDock')
-	end
-
 	if E.Retail then
 		CH:RegisterEvent('SOCIAL_QUEUE_UPDATE', 'SocialQueueEvent')
 
@@ -4069,6 +4101,10 @@ function CH:Initialize()
 		end
 	else
 		CH:RegisterEvent('PLAYER_ENTERING_WORLD', 'ResnapDock')
+	end
+
+	if E.Mists then -- allow chat to stay shown
+		hooksecurefunc('PetBattleFrame_Display', CH.PetBattleFrame_Display)
 	end
 
 	if _G.WIM then

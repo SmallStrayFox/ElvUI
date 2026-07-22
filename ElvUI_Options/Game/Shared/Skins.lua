@@ -19,6 +19,7 @@ local toggles = {
 	communities = L["COMMUNITIES"],
 	debug = L["Debug Tools"],
 	dressingroom = L["DRESSUP_FRAME"],
+	editor = L["Editor Manager"],
 	eventLog = L["Event Log"],
 	friends = format(E.Retail and '%s' or '%s & %s', L["Friends"], L["Guild"]),
 	gossip = L["Gossip Frame"],
@@ -52,10 +53,6 @@ local toggles = {
 	worldmap = L["WORLD_MAP"]
 }
 
-if E.Mists or E.Retail or E.Wrath then
-	toggles.achievement = L["ACHIEVEMENTS"]
-end
-
 if E.Mists or E.Retail then
 	toggles.alertframes = L["Alert Frames"]
 	toggles.archaeology = L["Archaeology Frame"]
@@ -72,8 +69,12 @@ if E.Mists or E.Retail then
 	toggles.guild = L["Guild"]
 end
 
-if E.hasEditMode then
-	toggles.editor = L["Editor Manager"]
+if E.Retail or E.Mists or E.TBC then
+	toggles.catalogShop = L["BLIZZARD_STORE"]
+end
+
+if E.Retail or E.Mists or E.Wrath then
+	toggles.achievement = L["ACHIEVEMENTS"]
 end
 
 if E.Wrath or E.TBC then
@@ -103,7 +104,6 @@ if E.Retail then
 	toggles.azeriteEssence = L["Azerite Essence"]
 	toggles.azeriteRespec = L["AZERITE_RESPEC_TITLE"]
 	toggles.campsites = L["Campsite"]
-	toggles.catalogShop = L["BLIZZARD_STORE"]
 	toggles.chromieTime = L["Chromie Time Frame"]
 	toggles.cooldownManager = L["Cooldown Manager"]
 	toggles.contribution = L["Contribution"]

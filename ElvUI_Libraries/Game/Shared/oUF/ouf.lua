@@ -106,7 +106,7 @@ local frame_metatable = {
 Private.frame_metatable = frame_metatable
 
 for k, v in next, {
-	--[[ frame:EnableElement(name, unit)
+	--[[ frame:EnableElement(name[, unit])
 	Used to activate an element for the given unit frame.
 
 	* self - unit frame for which the element should be enabled
@@ -129,14 +129,16 @@ for k, v in next, {
 		end
 	end,
 
-	--[[ frame:DisableElement(name)
+	--[[ frame:DisableElement(name[, unit])
 	Used to deactivate an element for the given unit frame.
 
 	* self - unit frame for which the element should be disabled
 	* name - name of the element to be disabled (string)
+	* unit - unit to be passed to the element's Disable function. Defaults to the frame's unit (string?)
 	--]]
-	DisableElement = function(self, name)
+	DisableElement = function(self, name, unit)
 		argcheck(name, 2, 'string')
+		argcheck(unit, 3, 'string', 'nil')
 
 		local enabled = self:IsElementEnabled(name)
 		if(not enabled) then return end
@@ -153,7 +155,7 @@ for k, v in next, {
 
 		activeElements[self][name] = nil
 
-		return elements[name].disable(self)
+		return elements[name].disable(self, unit or self.unit)
 	end,
 
 	--[[ frame:IsElementEnabled(name)
@@ -958,7 +960,7 @@ do
 			local nameplate = GetNamePlateForUnit(unit)
 			if(not nameplate) then return end
 
-			oUF:DisableBlizzardNamePlate(nameplate)
+			oUF:DisableBlizzard(unit)
 
 			if(not nameplate.unitFrame) then
 				nameplate.style = self.style
@@ -973,6 +975,11 @@ do
 				walkObject(nameplate.unitFrame, unit)
 			else
 				Private.UpdateUnits(nameplate.unitFrame, unit)
+			end
+
+			if nameplate.SetAllHitTestPoints then
+				nameplate:ClearAllHitTestPoints() -- to prevent lingering hit test points on default
+				nameplate:SetAllHitTestPoints(nameplate.unitFrame)
 			end
 
 			nameplate.unitFrame:SetAttribute('unit', unit)

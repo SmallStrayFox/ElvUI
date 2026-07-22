@@ -10,7 +10,7 @@ local AuraFiltered = ElvUF.AuraFiltered
 
 local _G = _G
 local unpack, ipairs, next = unpack, ipairs, next
-local tonumber, strlower, floor, pcall = tonumber, strlower, floor, pcall
+local tonumber, strlower, floor = tonumber, strlower, floor
 local strfind, format, strmatch, gmatch, gsub = strfind, format, strmatch, gmatch, gsub
 
 local CanInspect = CanInspect
@@ -101,6 +101,13 @@ local genderTable = { _G.UNKNOWN..' ', _G.MALE..' ', _G.FEMALE..' ' }
 local blanchyFix = '|n%s*|n' -- thanks blizz -x- lol
 local whiteRGB = { r = 1, g = 1, b = 1, a = 1 }
 local FACTION_CUSTOM = Mixin({}, ColorMixin)
+
+local englishRaces = {
+	Pandaren = true,
+	Dracthyr = true,
+	EarthenDwarf = true,
+	Harronir = true
+}
 
 function TT:IsModKeyDown(db)
 	local k = db or TT.db.modifierID -- defaulted to 'HIDE' unless otherwise specified
@@ -223,7 +230,7 @@ end
 function TT:SetUnitText(tt, unit, isPlayerUnit)
 	local name, realm = UnitName(unit)
 
-	if isPlayerUnit and not E:IsSecretUnit(unit) then
+	if isPlayerUnit and E:NotSecretUnit(unit) then
 		local localeClass, className = UnitClass(unit)
 		if not localeClass or not className then return end
 
@@ -268,14 +275,16 @@ function TT:SetUnitText(tt, unit, isPlayerUnit)
 		end
 
 		if levelLine then
-			local diffColor = GetCreatureDifficultyColor(level)
 			local race, englishRace = UnitRace(unit)
 			local _, localizedFaction = E:GetUnitBattlefieldFaction(unit)
-			if localizedFaction and (englishRace == 'Pandaren' or englishRace == 'Dracthyr' or englishRace == 'EarthenDwarf') then race = localizedFaction..' '..race end
-			local hexColor = E:RGBToHex(diffColor.r, diffColor.g, diffColor.b)
-			local unitGender = TT.db.gender and genderTable[gender]
+			if localizedFaction and englishRaces[englishRace] then
+				race = localizedFaction..' '..race
+			end
 
 			local levelText
+			local diffColor = GetCreatureDifficultyColor(level)
+			local unitGender = TT.db.gender and genderTable[gender]
+			local hexColor = E:RGBToHex(diffColor.r, diffColor.g, diffColor.b)
 			if level < realLevel then
 				levelText = format('%s%s|r |cffFFFFFF(%s)|r %s%s', hexColor, level > 0 and level or '??', realLevel, unitGender or '', race or '')
 			else
@@ -684,12 +693,12 @@ function TT:GameTooltipStatusBar_UpdateUnitHealth(bar)
 	local tt = bar:GetParent()
 	local unit = TT:GetUnitToken(tt)
 
-	if TT.db.healthBar.short then
-		local okCur, current = pcall(UnitHealth, unit)
-		local okMax, maximum = pcall(UnitHealthMax, unit)
-		if okCur and okMax and current and maximum then
-			local currentAbbrev = E:AbbreviateNumbers(current, 'short')
-			local maximumAbbrev = E:AbbreviateNumbers(maximum, 'short')
+	if unit and TT.db.healthBar.short then
+		local current = UnitHealth(unit)
+		local maximum = UnitHealthMax(unit)
+		if current and maximum then
+			local currentAbbrev = E:AbbreviateNumbers(current, E.Abbreviate.short)
+			local maximumAbbrev = E:AbbreviateNumbers(maximum, E.Abbreviate.short)
 			statusText:SetFormattedText('%s / %s', currentAbbrev, maximumAbbrev)
 
 			return
@@ -697,8 +706,8 @@ function TT:GameTooltipStatusBar_UpdateUnitHealth(bar)
 	end
 
 	-- fallback to percent if possible
-	local ok, perc = pcall(UnitHealthPercent, unit, true, ScaleTo100)
-	if ok and perc then
+	local perc = unit and UnitHealthPercent(unit, true, ScaleTo100)
+	if perc then
 		statusText:SetFormattedText('%d%%', perc)
 	else
 		statusText:SetText('')

@@ -19,7 +19,6 @@ local UnitHasVehicleUI = UnitHasVehicleUI
 local UnitHealth = UnitHealth
 local UnitHealthMax = UnitHealthMax
 local UnitHealthPercent = UnitHealthPercent
-local UnitHealthPercent = UnitHealthPercent
 local UnitPower = UnitPower
 local UnitPowerMax = UnitPowerMax
 local UnitPowerType = UnitPowerType
@@ -275,7 +274,7 @@ local options = {
 		end
 	},
 	Health = {
-		enable = function(self)
+		enable = function(frame)
 			if C_CurveUtil then
 				local curve = C_CurveUtil.CreateColorCurve()
 				curve:SetType(Enum.LuaCurveType.Step)

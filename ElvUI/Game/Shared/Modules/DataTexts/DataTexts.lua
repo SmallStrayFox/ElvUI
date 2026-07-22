@@ -19,7 +19,6 @@ local CreateFrame = CreateFrame
 local GetNumSpecializations = GetNumSpecializations
 local InCombatLockdown = InCombatLockdown
 local IsInInstance = IsInInstance
-local MouseIsOver = MouseIsOver
 local RegisterStateDriver = RegisterStateDriver
 local UnregisterStateDriver = UnregisterStateDriver
 
@@ -37,7 +36,7 @@ local InviteUnit = C_PartyInfo.InviteUnit
 local GetDisplayedInviteType = GetDisplayedInviteType
 local ChatFrame_SendBNetTell = (ChatFrameUtil and ChatFrameUtil.SendBNetTell) or ChatFrame_SendBNetTell
 local BNRequestInviteFriend = BNRequestInviteFriend
-local BNInviteFriend = BNInviteFriend
+local BNInviteFriend = C_BattleNet.InviteFriend or BNInviteFriend
 local SetItemRef = SetItemRef
 
 local MISCELLANEOUS = MISCELLANEOUS
@@ -79,7 +78,7 @@ DT.SPECIALIZATION_CACHE = {}
 
 function DT:QuickDTMode(_, key, active)
 	if DT.SelectedDatatext and (key == 'LALT' or key == 'RALT') then
-		if active == 1 and MouseIsOver(DT.SelectedDatatext) then
+		if active == 1 and DT.SelectedDatatext:IsMouseOver() then
 			DT.OnLeave(DT.SelectedDatatext)
 			E:SetEasyMenuAnchor(E.EasyMenu, DT.SelectedDatatext)
 			E:ComplicatedMenu(QuickList, E.EasyMenu, nil, nil, nil, 'MENU')
@@ -593,7 +592,7 @@ function DT:UpdatePanelInfo(panelName, panel, ...)
 	end
 
 	--Note: some plugins dont have db.border, we need the nil checks
-	panel.forcedBorderColors = (db.border == false and {0,0,0,0}) or nil
+	E:ForceBorderColor(panel, db.border == false and 0 or nil, 0, 0, 0)
 	panel:SetTemplate(db.backdrop and (db.panelTransparency and 'Transparent' or 'Default') or 'NoBackdrop', true)
 
 	--Show Border option
@@ -972,7 +971,7 @@ end
 
 function DT:MenuGetIndex(dt)
 	local panelDB = (dt and dt.battlePanel and DT.db.battlePanel) or DT.db.panels
-	local options = panelDB and panelDB[dt.parentName]
+	local options = panelDB and panelDB[dt and dt.parentName or nil]
 	if not options then return end
 
 	return dt.pointIndex, options

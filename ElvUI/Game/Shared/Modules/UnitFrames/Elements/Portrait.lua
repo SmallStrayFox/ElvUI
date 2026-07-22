@@ -20,9 +20,6 @@ function UF:ModelAlphaFix(value)
 		local portraitAlpha = portrait:GetAlpha()
 		if issecretvalue and issecretvalue(portraitAlpha) then return end
 		local alpha = value * portraitAlpha
-		local portraitAlpha = portrait:GetAlpha()
-		if issecretvalue and issecretvalue(portraitAlpha) then return end
-		local alpha = value * portraitAlpha
 		portrait:SetModelAlpha(alpha)
 		portrait.backdrop:SetAlpha(alpha)
 	end

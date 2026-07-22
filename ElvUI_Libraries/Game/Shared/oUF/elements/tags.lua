@@ -317,10 +317,7 @@ tagFunctions.level = function(u)
 end
 
 tagFunctions.maxmana = function(unit)
-	local okMana, maxMana = pcall(UnitPowerMax, unit, POWERTYPE_MANA)
-	if okMana then
-		return maxMana
-	end
+	return UnitPowerMax(unit, POWERTYPE_MANA)
 end
 
 tagFunctions.missinghp = function(u)
@@ -357,10 +354,8 @@ end
 
 tagFunctions.perhp = function(u)
 	if oUF.isRetail then
-		local ok, precent = pcall(UnitHealthPercent, u, true, ScaleTo100)
-		if ok then
-			return format('%d', precent)
-		end
+		local precent = UnitHealthPercent(u, true, ScaleTo100)
+		return format('%d', precent)
 	else
 		local m = UnitHealthMax(u)
 		if(m == 0) then
@@ -373,10 +368,8 @@ end
 
 tagFunctions.perpp = function(u)
 	if oUF.isRetail then
-		local ok, precent = pcall(UnitPowerPercent, u, nil, true, ScaleTo100)
-		if ok then
-			return format('%d', precent)
-		end
+		local precent = UnitPowerPercent(u, nil, true, ScaleTo100)
+		return format('%d', precent)
 	else
 		local m = UnitPowerMax(u)
 		if(m == 0) then
@@ -395,7 +388,7 @@ tagFunctions.plus = function(u)
 end
 
 tagFunctions.powercolor = function(u)
-	local okType, pType, pToken, altR, altG, altB = pcall(UnitPowerType, u)
+	local pType, pToken, altR, altG, altB = UnitPowerType(u)
 	local color = _COLORS.power[pToken]
 
 	if(not color) then
@@ -406,7 +399,7 @@ tagFunctions.powercolor = function(u)
 				return Hex(altR, altG, altB)
 			end
 		else
-			return Hex((okType and _COLORS.power[pType]) or _COLORS.power.MANA)
+			return Hex(_COLORS.power[pType] or _COLORS.power.MANA)
 		end
 	end
 
@@ -574,7 +567,7 @@ local tagEvents = {
 	['curhp']               = 'UNIT_HEALTH UNIT_MAXHEALTH',
 	['curmana']             = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER',
 	['curpp']               = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER',
-	['dead']                = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION PLAYER_FLAGS_CHANGED',
+	['dead']                = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION PARTY_MEMBER_ENABLE PARTY_MEMBER_DISABLE',
 	['difficulty']          = 'UNIT_FACTION',
 	['faction']             = 'NEUTRAL_FACTION_SELECT_RESULT',
 	['group']               = 'GROUP_ROSTER_UPDATE',
@@ -587,7 +580,7 @@ local tagEvents = {
 	['missinghp']           = 'UNIT_HEALTH UNIT_MAXHEALTH',
 	['missingpp']           = 'UNIT_MAXPOWER UNIT_POWER_FREQUENT',
 	['name']                = 'UNIT_NAME_UPDATE',
-	['offline']             = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION PLAYER_FLAGS_CHANGED',
+	['offline']             = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION PARTY_MEMBER_ENABLE PARTY_MEMBER_DISABLE',
 	['perhp']               = 'UNIT_HEALTH UNIT_MAXHEALTH',
 	['perpp']               = 'UNIT_MAXPOWER UNIT_POWER_FREQUENT',
 	['plus']                = 'UNIT_CLASSIFICATION_CHANGED',
@@ -599,7 +592,7 @@ local tagEvents = {
 	['shortclassification'] = 'UNIT_CLASSIFICATION_CHANGED',
 	['smartlevel']          = 'UNIT_LEVEL PLAYER_LEVEL_UP UNIT_CLASSIFICATION_CHANGED',
 	['soulshards']          = 'UNIT_POWER_UPDATE',
-	['status']              = 'UNIT_HEALTH PLAYER_UPDATE_RESTING UNIT_CONNECTION PLAYER_FLAGS_CHANGED',
+	['status']              = 'UNIT_HEALTH PLAYER_UPDATE_RESTING UNIT_CONNECTION PARTY_MEMBER_ENABLE PARTY_MEMBER_DISABLE',
 	['threat']              = 'UNIT_THREAT_SITUATION_UPDATE',
 	['threatcolor']         = 'UNIT_THREAT_SITUATION_UPDATE',
 }

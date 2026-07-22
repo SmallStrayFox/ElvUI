@@ -55,6 +55,9 @@ local WorldFrame = WorldFrame
 local GetWatchedFactionInfo = GetWatchedFactionInfo
 local GetWatchedFactionData = C_Reputation.GetWatchedFactionData
 
+local IsPlayerAtEffectiveMaxLevel = IsPlayerAtEffectiveMaxLevel
+local GameRulesUtil_IsPlayerAtEffectiveMaxLevel = GameRulesUtil and GameRulesUtil.IsPlayerAtEffectiveMaxLevel
+local GameRulesUtil_GetEffectiveMaxLevelForPlayer = GameRulesUtil and GameRulesUtil.GetEffectiveMaxLevelForPlayer
 local GetAddOnRestrictionState = C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState
 local CreateDuration = C_DurationUtil and C_DurationUtil.CreateDuration
 local CreateCurve = C_CurveUtil and C_CurveUtil.CreateCurve
@@ -67,7 +70,6 @@ local GetSpecializationInfo = C_SpecializationInfo.GetSpecializationInfo or GetS
 
 local GetCVarBool = C_CVar.GetCVarBool
 local IsAddOnLoaded = C_AddOns.IsAddOnLoaded
-local StoreEnabled = C_StorePublic.IsEnabled
 local GetClassInfo = C_CreatureInfo.GetClassInfo
 local C_TooltipInfo_GetUnit = C_TooltipInfo and C_TooltipInfo.GetUnit
 local C_TooltipInfo_GetHyperlink = C_TooltipInfo and C_TooltipInfo.GetHyperlink
@@ -222,11 +224,7 @@ end
 -- the secure header is different on retail because of evokers
 -- if both are registered on non-retail, it will fire on down and up
 function E:RegisterClicks(frame)
-	if E.hasEditMode then
-		frame:RegisterForClicks('AnyDown', 'AnyUp')
-	else
-		frame:RegisterForClicks('AnyUp')
-	end
+	frame:RegisterForClicks('AnyDown', 'AnyUp')
 end
 
 function E:GetCurrencyIDFromLink(link)
@@ -527,8 +525,8 @@ end
 
 do
 	function E:GetAuraData(unitToken, index, filter)
-		local success, data = pcall(GetAuraDataByIndex, unitToken, index, filter)
-		if not success or not data then return end
+		local data = GetAuraDataByIndex(unitToken, index, filter)
+		if not data then return end
 
 		return ElvUF:UnpackAuraData(data)
 	end
@@ -1106,8 +1104,20 @@ function E:XPIsTrialMax()
 	return (IsRestrictedAccount() or IsTrialAccount() or IsVeteranTrialAccount()) and (E.myLevel == 20)
 end
 
+function E:IsLevelAtEffectiveMaxLevel(level)
+	if GameRulesUtil_GetEffectiveMaxLevelForPlayer then
+		return level >= GameRulesUtil_GetEffectiveMaxLevelForPlayer()
+	elseif IsLevelAtEffectiveMaxLevel then
+		return IsLevelAtEffectiveMaxLevel(level)
+	end
+end
+
 function E:XPIsLevelMax()
-	return IsLevelAtEffectiveMaxLevel(E.mylevel) or IsXPUserDisabled() or E:XPIsTrialMax()
+	return (GameRulesUtil_IsPlayerAtEffectiveMaxLevel and GameRulesUtil_IsPlayerAtEffectiveMaxLevel())
+	or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel())
+	or E:IsLevelAtEffectiveMaxLevel(E.mylevel)
+	or IsXPUserDisabled()
+	or E:XPIsTrialMax()
 end
 
 function E:GetUnitBattlefieldFaction(unit)
@@ -1139,55 +1149,27 @@ function E:PLAYER_LEVEL_UP(_, level)
 	E.mylevel = level
 end
 
-local gameMenuLastButtons = {}
-if _G.GAMEMENU_EXTERNALEVENT then
-	gameMenuLastButtons.ElvUI = StoreEnabled and StoreEnabled() and 3 or 2
-	gameMenuLastButtons[_G.GAMEMENU_EXTERNALEVENT] = 1
-	gameMenuLastButtons[_G.GAMEMENU_OPTIONS] = 2
-	gameMenuLastButtons[_G.BLIZZARD_STORE] = 3
-else
-	gameMenuLastButtons.ElvUI = StoreEnabled and StoreEnabled() and 2 or 1
-	gameMenuLastButtons[_G.GAMEMENU_OPTIONS] = 1
-	gameMenuLastButtons[_G.BLIZZARD_STORE] = 2
-end
-
 function E:PositionGameMenuButton()
-	if E.hasEditMode then
-		if E.private.skins.blizzard.enable and E.private.skins.blizzard.misc then
-			GameMenuFrame.Header.Text:SetTextColor(unpack(E.media.rgbvaluecolor))
-		end
+	if E.private.skins.blizzard.enable and E.private.skins.blizzard.misc then
+		GameMenuFrame.Header.Text:SetTextColor(unpack(E.media.rgbvaluecolor))
+	end
 
-		local offset = (E.Retail and 35) or 20
-		for button in GameMenuFrame.buttonPool:EnumerateActive() do
-			local text = button:GetText()
+	GameMenuFrame:Height(GameMenuFrame:GetHeight() + 10)
 
-			GameMenuFrame.MenuButtons[text] = button -- export these
+	for button in GameMenuFrame.buttonPool:EnumerateActive() do
+		local text = button:GetText()
 
-			local lastIndex = gameMenuLastButtons[text]
-			if lastIndex == gameMenuLastButtons.ElvUI and GameMenuFrame.ElvUI then
-				GameMenuFrame.ElvUI:Point('TOPLEFT', button, 'BOTTOMLEFT', 0, -10)
-			elseif not lastIndex then
-				button:NudgePoint(nil, -offset)
+		if text and (text == _G.LOGOUT or text == _G.LOG_OUT or text == _G.EXIT_GAME or text == _G.RETURN_TO_GAME) then
+			button:NudgePoint(nil, E.Retail and -25 or -20)
+		else
+			if text == _G.MACROS then
+				GameMenuFrame.ElvUI:Point('TOPLEFT', button, 'BOTTOMLEFT')
+			end
+
+			if E.Retail then
+				button:NudgePoint(nil, 10)
 			end
 		end
-
-		GameMenuFrame:Height(GameMenuFrame:GetHeight() + offset)
-	else
-		local button = GameMenuFrame.ElvUI
-		if button then
-			button:SetFormattedText('%sElvUI|r', E.media.hexvaluecolor)
-
-			local _, relTo, _, _, offY = GameMenuButtonLogout:GetPoint()
-			if relTo ~= button then
-				button:ClearAllPoints()
-				button:Point('TOPLEFT', relTo, 'BOTTOMLEFT', 0, -1)
-
-				GameMenuButtonLogout:ClearAllPoints()
-				GameMenuButtonLogout:Point('TOPLEFT', button, 'BOTTOMLEFT', 0, offY)
-			end
-		end
-
-		GameMenuFrame:Height(GameMenuFrame:GetHeight() + GameMenuButtonLogout:GetHeight() - 4)
 	end
 
 	if GameMenuFrame.ElvUI then
@@ -1210,33 +1192,23 @@ end
 function E:SetupGameMenu()
 	if GameMenuFrame.ElvUI then return end
 
-	if E.hasEditMode then
-		local button = CreateFrame('Button', 'ElvUI_GameMenuButton', GameMenuFrame, 'MainMenuFrameButtonTemplate')
-		button:SetScript('OnClick', E.ClickGameMenu)
+	local button = CreateFrame('Button', 'ElvUI_GameMenuButton', GameMenuFrame, 'MainMenuFrameButtonTemplate')
+	button:SetScript('OnClick', E.ClickGameMenu)
 
-		if E.Retail then
-			button:Size(200, 35)
-		else
-			button:Size(144, 21)
-		end
-
-		GameMenuFrame.ElvUI = button
-		GameMenuFrame.MenuButtons = {}
-
-		if E.Retail then
-			E:ScaleGameMenu()
-		end
-
-		hooksecurefunc(GameMenuFrame, 'Layout', E.PositionGameMenuButton)
+	if E.Retail then
+		button:Size(200, 35)
 	else
-		local button = CreateFrame('Button', nil, GameMenuFrame, 'GameMenuButtonTemplate')
-		button:SetScript('OnClick', E.ClickGameMenu)
-		GameMenuFrame.ElvUI = button
-
-		button:Size(GameMenuButtonLogout:GetSize())
-		button:Point('TOPLEFT', GameMenuButtonAddons, 'BOTTOMLEFT', 0, -1)
-		hooksecurefunc('GameMenuFrame_UpdateVisibleButtons', E.PositionGameMenuButton)
+		button:Size(144, 21)
 	end
+
+	GameMenuFrame.ElvUI = button
+	GameMenuFrame.MenuButtons = {}
+
+	if E.Retail then
+		E:ScaleGameMenu()
+	end
+
+	hooksecurefunc(GameMenuFrame, 'Layout', E.PositionGameMenuButton)
 end
 
 function E:CompatibleTooltip(tt) -- knock off compatibility

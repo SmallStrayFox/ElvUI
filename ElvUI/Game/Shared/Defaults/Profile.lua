@@ -10,8 +10,6 @@ P.dbConverted = nil -- use this to let DBConversions run once per profile
 
 E.AuraDefaults = {
 	useBlocklist = false,
-	isAuraImportant = false,
-	isAuraImportantPlayer = false,
 	isAuraCrowdControl = false,
 	isAuraCrowdControlPlayer = false,
 	isAuraBigDefensive = false,
@@ -319,6 +317,8 @@ P.general = {
 			offsetY = -1
 		},
 		parent = {
+			invertAnchor = true,
+			anchorPoint = 'CENTER',
 			point = 'TOP',
 			offsetX = 0,
 			offsetY = 0
@@ -875,7 +875,6 @@ P.nameplates = {
 	highlight = true,
 	loadDistance = 41,
 	lowHealthThreshold = 0.4,
-	motionType = 'STACKED',
 	nameColoredGlow = false,
 	overlapH = 0.8,
 	overlapV = 1.1,
@@ -1257,8 +1256,6 @@ P.nameplates.units.FRIENDLY_PLAYER.debuffs.anchorPoint = 'TOPRIGHT'
 P.nameplates.units.FRIENDLY_PLAYER.debuffs.growthX = 'LEFT'
 P.nameplates.units.FRIENDLY_PLAYER.debuffs.growthY = 'UP'
 P.nameplates.units.FRIENDLY_PLAYER.debuffs.yOffset = 35
-P.nameplates.units.FRIENDLY_PLAYER.debuffs.isAuraImportant = true
-P.nameplates.units.FRIENDLY_PLAYER.debuffs.isAuraImportantPlayer = true
 P.nameplates.units.FRIENDLY_PLAYER.debuffs.isAuraRaidPlayerDispellable = true
 P.nameplates.units.FRIENDLY_PLAYER.debuffs.priority = 'Blacklist,Dispellable'
 
@@ -1277,8 +1274,6 @@ P.nameplates.units.ENEMY_PLAYER.name.format = E.Retail and '[classcolor][name]' 
 
 P.nameplates.units.FRIENDLY_NPC.buffs.isAuraExternalDefensive = true
 P.nameplates.units.FRIENDLY_NPC.buffs.isAuraExternalDefensivePlayer = true
-P.nameplates.units.FRIENDLY_NPC.buffs.isAuraImportant = true
-P.nameplates.units.FRIENDLY_NPC.buffs.isAuraImportantPlayer = true
 P.nameplates.units.FRIENDLY_NPC.buffs.priority = 'Blacklist,Whitelist,blockNoDuration,Personal'
 P.nameplates.units.FRIENDLY_NPC.debuffs.anchorPoint = 'TOPRIGHT'
 P.nameplates.units.FRIENDLY_NPC.debuffs.growthX = 'LEFT'
@@ -1291,8 +1286,6 @@ P.nameplates.units.FRIENDLY_NPC.level.format = '[difficultycolor][level][shortcl
 P.nameplates.units.FRIENDLY_NPC.name.format = '[reactioncolor][name]'
 P.nameplates.units.FRIENDLY_NPC.title.format = '[npctitle]'
 
-P.nameplates.units.ENEMY_NPC.buffs.isAuraImportant = true
-P.nameplates.units.ENEMY_NPC.buffs.isAuraImportantPlayer = true
 P.nameplates.units.ENEMY_NPC.buffs.isAuraRaidPlayerDispellable = true
 P.nameplates.units.ENEMY_NPC.buffs.priority = 'Blacklist,Whitelist,Dispellable,blockNoDuration,RaidBuffsElvUI'
 P.nameplates.units.ENEMY_NPC.debuffs.anchorPoint = 'TOPRIGHT'
@@ -2562,8 +2555,6 @@ P.unitframe.units.player.aurabar.enemyAuraType = 'HARMFUL'
 P.unitframe.units.player.aurabar.friendlyAuraType = 'HELPFUL'
 P.unitframe.units.player.aurabar.maxDuration = 120
 P.unitframe.units.player.aurabar.priority = 'Blacklist,blockNoDuration,Personal,RaidDebuffs'
-P.unitframe.units.player.aurabar.isAuraImportant = true
-P.unitframe.units.player.aurabar.isAuraImportantPlayer = true
 P.unitframe.units.player.aurabar.isAuraBigDefensive = true
 P.unitframe.units.player.aurabar.isAuraExternalDefensive = true
 P.unitframe.units.player.aurabar.isAuraExternalDefensivePlayer = true
@@ -2745,8 +2736,6 @@ P.unitframe.units.pettarget.debuffHighlight = nil
 
 P.unitframe.units.boss.buffs.enable = true
 P.unitframe.units.boss.buffs.anchorPoint = 'LEFT'
-P.unitframe.units.boss.buffs.isAuraImportant = true
-P.unitframe.units.boss.buffs.isAuraImportantPlayer = true
 P.unitframe.units.boss.buffs.isAuraRaidPlayerDispellable = true
 P.unitframe.units.boss.buffs.numrows = 1
 P.unitframe.units.boss.buffs.perrow = 3
@@ -2967,9 +2956,24 @@ do
 		enable = true
 	}
 
+	local colors = {
+		expiring = { r = 1, g = 0.2, b = 0.2 },
+		seconds = { r = 1, g = 1, b = 0.2 },
+		minutes = { r = 1, g = 1, b = 1 },
+		hours = { r = 0.4, g = 1, b = 1 },
+		days = { r = 0.4, g = 0.4, b = 1 }
+	}
+
+	local thresholds = {
+		minThreshold = 3, -- low threshold
+		override = false,
+		colors = CopyTable(colors)
+	}
+
 	local defaults = {
 		enable = true,
 
+		roundup = false,
 		reverse = false,
 		hideBling = false,
 		hideNumbers = false,
@@ -2978,8 +2982,9 @@ do
 		locText = true,
 
 		rotation = 0,
-		threshold = 0, -- seconds
+		threshold = 0, -- seconds, different than low threshold
 		minDuration = 1500, -- ms
+		thresholdText = CopyTable(thresholds),
 
 		colors = {
 			text = { r = 0.8, g = 0.8, b = 0.8, a = 1 },
@@ -2988,7 +2993,7 @@ do
 			edgeLOC = { r = 1, g = 0.2, b = 0.8, a = 1 },
 			swipe = { r = 0, g = 0, b = 0, a = 0.7 },
 			swipeCharge = { r = 0, g = 0.6, b = 1, a = 0.3 },
-			swipeLOC = { r = 1, g = 0.2, b = 0.6, a = 0.3 },
+			swipeLOC = { r = 1, g = 0.2, b = 0.6, a = 0.3 }
 		},
 
 		position = 'CENTER',
@@ -3024,6 +3029,9 @@ do
 		elseif key == 'actionbar' then
 			object.threshold = 300
 			object.altBling = useAltBling
+
+			object.thresholdLoc = CopyTable(thresholds)
+			object.thresholdCharge = CopyTable(thresholds)
 		elseif key == 'targetaura' then
 			object.threshold = 300
 
@@ -3130,7 +3138,7 @@ P.actionbar = {
 		enabled = false,
 		mouseover = false,
 		useIcons = true,
-		buttonsPerRow = 12,
+		buttonsPerRow = E.Mists and 13 or 12,
 		buttonSize = 20,
 		keepSizeRatio = false,
 		point = 'TOPLEFT',
@@ -3293,7 +3301,7 @@ P.actionbar.bar1.paging.ROGUE = (E.TBC and '[possessbar] 16; ' or '') .. '[bonus
 P.actionbar.bar1.paging.WARLOCK = (E.TBC and '[possessbar] 16; ' or '') .. ((E.Wrath or E.Mists) and '[form:1] 7;' or '')
 P.actionbar.bar1.paging.DRUID = (E.TBC and '[possessbar] 16; ' or '') .. '[bonusbar:1,nostealth] 7; [bonusbar:1,stealth] 8; [bonusbar:2] 10; [bonusbar:3] 9; [bonusbar:4] 10;'
 P.actionbar.bar1.paging.PRIEST = (E.TBC and '[possessbar] 16; [bonusbar:1] 7;') or (E.Retail and '[form:1, spec:3] 7;') or (E.Classic and '[form:1] 7;') or '[bonusbar:1] 7;'
-P.actionbar.bar1.paging.WARRIOR = (E.TBC and '[possessbar] 16; ' or '') .. '[bonusbar:1] 7; [bonusbar:2] 8; [bonusbar:3] 9;'
+P.actionbar.bar1.paging.WARRIOR = (E.TBC and '[possessbar] 16; ' or '') .. ((E.Classic or E.TBC or E.Wrath) and '[bonusbar:1] 7; [bonusbar:2] 8; [bonusbar:3] 9;' or '')
 P.actionbar.bar1.paging.EVOKER = '[bonusbar:1] 7;'
 
 if E.Mists then

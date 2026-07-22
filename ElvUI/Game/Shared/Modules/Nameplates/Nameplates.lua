@@ -29,11 +29,7 @@ local UnitReaction = UnitReaction
 local UnitWidgetSet = UnitWidgetSet
 
 local UnitNameplateShowsWidgetsOnly = UnitNameplateShowsWidgetsOnly
-
 local C_NamePlate_GetNamePlateForUnit = C_NamePlate.GetNamePlateForUnit
-local C_NamePlate_SetNamePlateEnemySize = C_NamePlate.SetNamePlateEnemySize
-local C_NamePlate_SetNamePlateFriendlySize = C_NamePlate.SetNamePlateFriendlySize
-local C_NamePlate_SetNamePlateSelfSize = C_NamePlate.SetNamePlateSelfSize
 local C_NamePlate_GetNamePlates = C_NamePlate.GetNamePlates
 
 local GetCVarDefault = C_CVar.GetCVarDefault
@@ -112,27 +108,9 @@ function NP:CVarReset()
 	E:SetCVar('nameplateMaxScale', 1)
 	E:SetCVar('nameplateMinAlpha', 1)
 	E:SetCVar('nameplateMinScale', 1)
-	E:SetCVar('nameplateLargerScale', 1)
 	E:SetCVar('nameplateSelectedAlpha', 1)
 	E:SetCVar('nameplateSelectedScale', 1)
 	E:SetCVar('nameplatePlayerLargerScale', 1.8)
-
-	if not E.Retail then
-		-- listed in options
-		E:SetCVar('nameplateNotSelectedAlpha', 1)
-
-		-- not in options
-		E:SetCVar('nameplateSelfScale', 1)
-		E:SetCVar('nameplateGlobalScale', 1)
-		E:SetCVar('NamePlateHorizontalScale', 1)
-		E:SetCVar('nameplateClassResourceTopInset', GetCVarDefault('nameplateClassResourceTopInset'))
-		E:SetCVar('nameplateLargeBottomInset', GetCVarDefault('nameplateLargeBottomInset'))
-		E:SetCVar('nameplateLargeTopInset', GetCVarDefault('nameplateLargeTopInset'))
-		E:SetCVar('nameplateMotionSpeed', GetCVarDefault('nameplateMotionSpeed'))
-		E:SetCVar('nameplateResourceOnTarget', GetCVarDefault('nameplateResourceOnTarget'))
-		E:SetCVar('nameplateSelfBottomInset', GetCVarDefault('nameplateSelfBottomInset'))
-		E:SetCVar('nameplateSelfTopInset', GetCVarDefault('nameplateSelfTopInset'))
-	end
 end
 
 function NP:ToggleCVar(cvar, enabled)
@@ -150,28 +128,20 @@ end
 function NP:SetCVars()
 	local db = NP.db
 
-	if not E.Retail then
-		if db.clampToScreen then
-			E:SetCVar('nameplateOtherTopInset', 0.08)
-			E:SetCVar('nameplateOtherBottomInset', 0.1)
-			E:SetCVar('clampTargetNameplateToScreen', 1)
-		elseif GetCVar('nameplateOtherTopInset') == '0.08' and GetCVar('nameplateOtherBottomInset') == '0.1' then
-			E:SetCVar('nameplateOtherTopInset', -1)
-			E:SetCVar('nameplateOtherBottomInset', -1)
-			E:SetCVar('clampTargetNameplateToScreen', 0)
-		end
-	end
-
 	if E.Retail then
 		NP:ToggleCVar('nameplateUseClassColorForFriendlyPlayerUnitNames', db.classColorNames)
-	elseif E.TBC or E.Wrath or E.Mists then
+	elseif E.Mists or E.TBC or E.Classic then
+		NP:ToggleCVar('nameplateUseClassColorForFriendlyPlayerUnitNames', db.classColorNames)
+		E:SetCVar('nameplateMaxDistance', db.loadDistance)
+	elseif E.Wrath then
 		E:SetCVar('nameplateMaxDistance', db.loadDistance)
 	end
 
 	-- The order of these is important !!
+
 	local visibility = db.visibility
 	NP:ToggleCVar('nameplateShowAll', visibility.showAll)
-	NP:ToggleCVar(E.Retail and 'nameplateShowOnlyNameForFriendlyPlayerUnits' or 'nameplateShowOnlyNames', visibility.showOnlyNames)
+	NP:ToggleCVar('nameplateShowOnlyNameForFriendlyPlayerUnits', visibility.showOnlyNames)
 
 	local enemyVisibility = visibility.enemy
 	NP:ToggleCVar('nameplateShowEnemyMinions', enemyVisibility.minions)
@@ -182,10 +152,10 @@ function NP:SetCVars()
 
 	local friendlyVisibility = visibility.friendly
 	NP:ToggleCVar('nameplateShowFriendlyNPCs', friendlyVisibility.npcs)
-	NP:ToggleCVar(E.Retail and 'nameplateShowFriendlyPlayerMinions' or 'nameplateShowFriendlyMinions', friendlyVisibility.minions)
-	NP:ToggleCVar(E.Retail and 'nameplateShowFriendlyPlayerGuardians' or 'nameplateShowFriendlyGuardians', friendlyVisibility.guardians)
-	NP:ToggleCVar(E.Retail and 'nameplateShowFriendlyPlayerPets' or 'nameplateShowFriendlyPets', friendlyVisibility.pets)
-	NP:ToggleCVar(E.Retail and 'nameplateShowFriendlyPlayerTotems' or 'nameplateShowFriendlyTotems', friendlyVisibility.totems)
+	NP:ToggleCVar('nameplateShowFriendlyPlayerMinions', friendlyVisibility.minions)
+	NP:ToggleCVar('nameplateShowFriendlyPlayerGuardians', friendlyVisibility.guardians)
+	NP:ToggleCVar('nameplateShowFriendlyPlayerPets', friendlyVisibility.pets)
+	NP:ToggleCVar('nameplateShowFriendlyPlayerTotems', friendlyVisibility.totems)
 
 	local playerDB = db.units.PLAYER
 	local playerVisibility = playerDB.visibility
@@ -288,7 +258,7 @@ function NP:Update_ClassPowerTwo(nameplate)
 end
 
 function NP:StyleTargetPlate(nameplate)
-	nameplate:SetScale(E.Retail and 1 or E.uiscale)
+	nameplate:SetScale(1)
 	nameplate:ClearAllPoints()
 	nameplate:Point('CENTER')
 	nameplate:Size(NP.db.clickSize.personalWidth, NP.db.clickSize.personalHeight)
@@ -308,14 +278,13 @@ function NP:UpdateTargetPlate(nameplate)
 end
 
 function NP:ScalePlate(nameplate, scale, targetPlate)
-	local mult = (E.Retail or (nameplate == NP.PlayerFrame or nameplate == NP.TestFrame)) and 1 or E.uiscale
 	if targetPlate and NP.targetPlate then
-		NP.targetPlate:SetScale(mult)
+		NP.targetPlate:SetScale(1)
 		NP.targetPlate = nil
 	end
 
 	if not nameplate then return end
-	nameplate:SetScale(scale * mult)
+	nameplate:SetScale(scale)
 
 	if targetPlate then
 		NP.targetPlate = nameplate
@@ -331,7 +300,7 @@ function NP:PostUpdateAllElements(event)
 end
 
 function NP:StylePlate(nameplate)
-	nameplate:SetScale(E.Retail and 1 or E.uiscale)
+	nameplate:SetScale(1)
 	nameplate:ClearAllPoints()
 	nameplate:Point('CENTER')
 
@@ -582,7 +551,7 @@ function NP:EnviromentConditionals()
 	if env.stackingEnabled then
 		NP:ToggleCVar('nameplateMotion', env.stackingNameplates[value])
 	else
-		NP:ToggleCVar('nameplateMotion', db.motionType == 'STACKED')
+		NP:ToggleCVar('nameplateMotion', false)
 	end
 end
 
@@ -655,8 +624,6 @@ function NP:ConfigureAll(init)
 	NP:Update_StatusBars()
 
 	NP:SetNamePlateClickThrough()
-	NP:SetNamePlateSizes()
-
 	NP:ConfigurePlates(init) -- keep before toggle static
 	NP:ToggleStaticPlate()
 end
@@ -689,8 +656,8 @@ function NP:GetNPCID(guid)
 end
 
 function NP:UnitNPCID(unit) -- also used by Bags.lua
-	local ok, guid = pcall(UnitGUID, unit)
-	if ok then
+	local guid = UnitGUID(unit)
+	if guid then
 		return NP:GetNPCID(guid)
 	end
 end
@@ -956,6 +923,25 @@ function NP:BlizzardPlate_RefreshAuras(updateInfo)
 	NP:NamePlateCallBack('FAKE_REFRESH_AURAS', self.unitToken, updateInfo)
 end
 
+do
+	local hookedPlates = {}
+	function NP:BlizzardPlate_HookAuras(frame)
+		local auras = E.Retail and frame.AurasFrame
+		if not auras then return end
+
+		if NP.db.useBlizzardAuras then
+			frame:RegisterUnitEvent('UNIT_AURA', frame.unit)
+		end
+
+		if not hookedPlates[frame] then
+			hookedPlates[frame] = true
+
+			hooksecurefunc(auras, 'RefreshList', NP.BlizzardPlate_RefreshList)
+			hooksecurefunc(auras, 'RefreshAuras', NP.BlizzardPlate_RefreshAuras)
+		end
+	end
+end
+
 function NP:NamePlateCallBack(event, unit, updateInfo)
 	local success, plate = pcall(C_NamePlate_GetNamePlateForUnit, unit)
 	if not success or not plate then return end -- prevent error on restricted units
@@ -1000,16 +986,6 @@ function NP:HideInterfaceOptions()
 			o:SetAlpha(0)
 			o:Hide()
 		end
-	end
-end
-
-function NP:SetNamePlateSizes()
-	if E.Retail then
-		NP.PlateDriver:SetSize(NP.db.clickSize.width, NP.db.clickSize.height)
-	else
-		C_NamePlate_SetNamePlateSelfSize(NP.db.clickSize.personalWidth * E.uiscale, NP.db.clickSize.personalHeight * E.uiscale)
-		C_NamePlate_SetNamePlateEnemySize(NP.db.clickSize.enemyWidth * E.uiscale, NP.db.clickSize.enemyHeight * E.uiscale)
-		C_NamePlate_SetNamePlateFriendlySize(NP.db.clickSize.friendlyWidth * E.uiscale, NP.db.clickSize.friendlyHeight * E.uiscale)
 	end
 end
 
