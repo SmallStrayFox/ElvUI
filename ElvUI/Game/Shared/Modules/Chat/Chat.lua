@@ -942,7 +942,8 @@ function CH:StyleChat(frame)
 	local tab = CH:GetTab(frame)
 
 	local id = frame:GetID()
-	local _, fontSize = _G.FCF_GetChatWindowInfo(id)
+	local _, fontSize, _, _, _, alpha = _G.FCF_GetChatWindowInfo(id)
+	frame.oldAlpha = frame.oldAlpha or alpha or 1
 	local font, size, outline = LSM:Fetch('font', CH.db.font), fontSize, CH.db.fontOutline
 	frame:FontTemplate(font, size, outline)
 
